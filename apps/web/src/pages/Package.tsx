@@ -58,6 +58,7 @@ function Documents({ projectId, packageId }: Ids) {
   const [vendorId, setVendorId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [log, setLog] = useState<string[]>([]);
+  const [picker, setPicker] = useState(0); // a new key empties the file input
   const needsVendor = ["BID_SUBMISSION", "DATASHEET", "CERTIFICATE"].includes(type);
 
   const upload = useMutation({
@@ -68,6 +69,11 @@ function Documents({ projectId, packageId }: Ids) {
         const note = res.error ?? res.warnings?.join(", ");
         setLog((l) => [...l, `${file.name}: ${words(res.processingStatus)}${note ? ` (${note})` : ""}`]);
       }
+    },
+    // Clear the chosen files so they cannot be sent again under another type or vendor.
+    onSuccess: () => {
+      setFiles([]);
+      setPicker((n) => n + 1);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["documents", projectId] }),
   });
@@ -91,7 +97,7 @@ function Documents({ projectId, packageId }: Ids) {
             </Field>
           )}
           <Field label="Files (PDF, DOCX, XLSX, CSV, TXT)">
-            <input className="field" type="file" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+            <input key={picker} className="field" type="file" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
           </Field>
           <ErrorNote error={upload.error} />
           <Button type="submit" className="w-full" disabled={upload.isPending}>{upload.isPending ? "Uploading and reading..." : "Upload"}</Button>
