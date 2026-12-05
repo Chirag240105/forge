@@ -1,0 +1,48 @@
+{
+  "note": "Synthetic data written for the Forge demo. Companies, people and figures are fictional.",
+  "project": { "name": "Project Alpha Data Hall", "code": "ALPHA-DH1", "description": "Synthetic demo project", "location": { "country": "India", "region": "Maharashtra" } },
+  "package": {
+    "name": "480 V Main Switchgear",
+    "scope": "Design, manufacture, test and deliver two 480 V main switchgear lineups",
+    "currency": "USD",
+    "requiredOnSiteDate": "2027-06-15T00:00:00.000Z",
+    "evaluationCriteria": [ { "key": "price", "weight": 0.4 }, { "key": "technical", "weight": 0.4 }, { "key": "delivery", "weight": 0.2 } ]
+  },
+  "objective": {
+    "title": "Level the 480 V switchgear bids",
+    "request": "Compare the three switchgear bids against the technical specification. Flag commercial exclusions and technical deviations, assess delivery and schedule risk against the required on site date, and check vendor certification evidence."
+  },
+  "spec": { "file": "spec-480v-switchgear.pdf" },
+  "vendors": [
+    {
+      "key": "northline", "name": "Northline Power Systems (synthetic)", "bidFile": "bid-northline.pdf", "certificateFile": "certificate-northline.pdf",
+      "offer": { "voltage": "480 V", "bus": "4000 A", "shortCircuit": "65 kA" },
+      "paymentTerms": "20% order, 70% shipment, 10% commissioning", "validityDays": 60, "leadTimeWeeks": 22,
+      "exclusions": [], "assumptions": ["Standard factory paint finish"],
+      "lineItems": [
+        { "description": "Main switchgear lineup, 4000 A", "quantity": 2, "unit": "ea", "unitPrice": 412000 },
+        { "description": "Factory acceptance testing", "quantity": 1, "unit": "lot", "unitPrice": 18500 },
+        { "description": "Freight to site", "quantity": 1, "unit": "lot", "unitPrice": 24000 },
+        { "description": "Startup and commissioning", "quantity": 1, "unit": "lot", "unitPrice": 31000 }
+      ]
+    },
+    {
+      "key": "brightwater", "name": "Brightwater Electric (synthetic)", "bidFile": "bid-brightwater.pdf",
+      "offer": { "voltage": "480 V", "bus": "4000 A", "shortCircuit": "65 kA" },
+      "paymentTerms": "30% order, 70% shipment", "validityDays": 30, "leadTimeWeeks": 38,
+      "exclusions": ["Freight to site", "Factory acceptance testing", "Startup and commissioning"], "assumptions": ["Buyer provides offloading"],
+      "lineItems": [ { "description": "Main switchgear lineup, 4000 A", "quantity": 2, "unit": "ea", "unitPrice": 389500 } ]
+    },
+    {
+      "key": "cordova", "name": "Cordova Switchgear Works (synthetic)", "bidFile": "bid-cordova.pdf",
+      "offer": { "voltage": "480 V", "bus": "4000 A", "shortCircuit": "50 kA" },
+      "validityDays": 45, "leadTimeWeeks": 26,
+      "exclusions": ["Seismic certification"], "assumptions": [],
+      "lineItems": [
+        { "description": "Main switchgear lineup, 4000 A", "quantity": 2, "unit": "ea", "unitPrice": 398000 },
+        { "description": "Factory acceptance testing", "quantity": 1, "unit": "lot", "unitPrice": 16000 },
+        { "description": "Freight to site", "quantity": 1, "unit": "lot", "unitPrice": 22000 }
+      ]
+    }
+  ]
+}
