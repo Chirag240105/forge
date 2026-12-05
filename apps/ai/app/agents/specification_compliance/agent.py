@@ -28,6 +28,7 @@ from app.llm.interfaces import LLMUsage
 logger = logging.getLogger(__name__)
 SUBJECT_SEPARATOR = " \u2014 "  # the UI splits subjects on this
 MODEL_TIMEOUT_SECONDS = 40  # the business API gives the whole run 60
+INCOMPLETE = "The specification line states more than the offer covers."
 
 
 def normalize_amperage(raw: str) -> float | None:
@@ -77,7 +78,7 @@ def _evidence(item: extraction.Grounded, model: str) -> EvidenceReference:
 
 
 def _judge(
-    req: extraction.Requirement, vendor_id: str, offers: list[extraction.Grounded]
+    req: extraction.Requirement, vendor_id: str, offers: list[extraction.Grounded], covered: set
 ) -> tuple[AssessmentType, SeverityType, str, float, list[str]]:
     """Turns grounded values into an assessment. No model output is trusted for the verdict."""
     spec = req.source
@@ -107,6 +108,16 @@ def _judge(
         )
     confidence = 0.8 if req.comparator == "text" else 0.9
     if verdict:
+        missing = extraction.unstated(
+            extraction.line_of(spec), [extraction.line_of(o) for o in offers], covered
+        )
+        if missing:
+            return (
+                AssessmentType.UNKNOWN, SeverityType.MEDIUM,
+                f"{claim[:-1]}, but the offer does not state {', '.join(missing)} "
+                "from the same specification line.",
+                0.4, [INCOMPLETE],
+            )
         return AssessmentType.COMPLIANT, SeverityType.INFO, claim, confidence, []
     return AssessmentType.NON_COMPLIANT, SeverityType.HIGH, claim, confidence, []
 
@@ -202,10 +213,14 @@ class SpecificationComplianceAgent(SpecialistAgent):
                     f"Possible prompt-injection text in '{docs[0].name}'. Check these results by hand."
                 )
 
+        # Ratings that are checked as requirements of their own.
+        covered = {
+            key for r in requirements for key in extraction.quantities(f"{r.source.value} {r.source.unit}")
+        }
         for vendor_id in vendor_docs:
             for index, req in enumerate(requirements):
                 found = offers.get(vendor_id, {}).get(index, [])
-                assessment, severity, claim, confidence, limitations = _judge(req, vendor_id, found)
+                assessment, severity, claim, confidence, limitations = _judge(req, vendor_id, found, covered)
                 if assessment == AssessmentType.UNKNOWN:
                     unknowns.append(claim)
                 matrix.append(
@@ -334,6 +349,7 @@ class SpecificationComplianceAgent(SpecialistAgent):
                     sourceType=EvidenceSourceType.DIRECT,
                 )
 
+                v_excerpt = ""
                 if not v_match:
                     assessment = AssessmentType.UNKNOWN
                     severity = SeverityType.MEDIUM
@@ -367,6 +383,19 @@ class SpecificationComplianceAgent(SpecialistAgent):
                         severity = SeverityType.INFO if compliant else SeverityType.HIGH
                         claim = f"Vendor {vdoc.vendorId}: {req_name} offered {v_val:g}A vs required >= {req_val:g}A."
 
+                limitations = (
+                    [] if assessment != AssessmentType.UNKNOWN else ["Missing or unparseable vendor technical value."]
+                )
+                if assessment == AssessmentType.COMPLIANT:
+                    checked = {("V" if req_name == "Rated Voltage" else "A", round(req_val, 9))}
+                    missing = extraction.unstated(spec_excerpt, [v_excerpt], checked)
+                    if missing:
+                        assessment, severity, limitations = AssessmentType.UNKNOWN, SeverityType.MEDIUM, [INCOMPLETE]
+                        claim = (
+                            f"{claim[:-1]}, but the offer does not state {', '.join(missing)} "
+                            "from the same specification line."
+                        )
+
                 matrix.append(
                     {
                         "requirement": req_name,
@@ -385,7 +414,7 @@ class SpecificationComplianceAgent(SpecialistAgent):
                         severity=severity,
                         confidence=0.95 if assessment != AssessmentType.UNKNOWN else 0.5,
                         evidence=ev_list,
-                        limitations=[] if assessment != AssessmentType.UNKNOWN else ["Missing or unparseable vendor technical value."],
+                        limitations=limitations,
                         isInference=False,
                         requiresHumanReview=assessment != AssessmentType.COMPLIANT,
                     )

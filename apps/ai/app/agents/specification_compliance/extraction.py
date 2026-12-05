@@ -6,6 +6,7 @@ must appear inside its quote, and all comparisons are done here in code.
 """
 import asyncio
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -99,8 +100,14 @@ _SYMBOLS = {
 _WORDS = {
     "amp": ("A", 1.0), "amps": ("A", 1.0), "ampere": ("A", 1.0), "amperes": ("A", 1.0),
     "volt": ("V", 1.0), "volts": ("V", 1.0),
-    "hertz": ("Hz", 1.0),
+    "hertz": ("Hz", 1.0), "hz": ("Hz", 1.0),
 }
+# Counted ratings that matter as much as units: "3 phase", "4 pole", "4 wire".
+_COUNTS = {"phase": "phase", "phases": "phase", "ph": "phase", "pole": "pole", "poles": "pole",
+           "wire": "wire", "wires": "wire"}
+_QUANTITY = re.compile(
+    r"(?<![\w.])(?<!\d,)(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)[\s\u2010-\u2015-]*([A-Za-z]+)"
+)
 
 
 def _unit(unit: str) -> tuple[str, float]:
@@ -153,6 +160,43 @@ def compare(req: Requirement, offer: Grounded) -> bool | None:
     if req.comparator == "max":
         return offered <= required
     return abs(offered - required) <= 1e-9 * max(abs(required), 1.0)
+
+
+def quantities(text: str) -> dict[tuple[str, float], str]:
+    """Number and unit pairs in a line, keyed in base units so 0.48 kV equals 480 V."""
+    found: dict[tuple[str, float], str] = {}
+    for match in _QUANTITY.finditer(unicodedata.normalize("NFKC", text)):
+        number, unit = _number(match[1]), match[2]
+        if number is None:
+            continue
+        if unit.lower() in _COUNTS:
+            key = (_COUNTS[unit.lower()], number)
+        elif unit in _SYMBOLS or unit.lower() in _WORDS:
+            base, scale = _unit(unit)
+            key = (base, round(number * scale, 9))
+        else:
+            continue
+        found.setdefault(key, " ".join(match[0].split()))
+    return found
+
+
+def line_of(item: Grounded) -> str:
+    """The whole line the quote sits on, so a short quote cannot drop part of a requirement."""
+    quote = normalize_text(item.quote)
+    for page, _, body in document_pages(item.doc):
+        if page == item.page:
+            for line in body.splitlines():
+                if quote in normalize_text(line):
+                    return line
+    return item.quote
+
+
+def unstated(spec_line: str, offer_lines: list[str], covered: set) -> list[str]:
+    """Quantities on the specification line that are neither checked elsewhere nor in the offer."""
+    stated = set(covered)
+    for line in offer_lines:
+        stated |= quantities(line).keys()
+    return [text for key, text in quantities(spec_line).items() if key not in stated]
 
 
 def prompt_text(docs: list[AuthorizedDocumentInput]) -> tuple[str, bool]:

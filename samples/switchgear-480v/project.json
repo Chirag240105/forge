@@ -16,7 +16,7 @@
   "vendors": [
     {
       "key": "northline", "name": "Northline Power Systems (synthetic)", "bidFile": "bid-northline.pdf", "certificateFile": "certificate-northline.pdf",
-      "offer": { "voltage": "480 V", "bus": "4000 A", "shortCircuit": "65 kA" },
+      "offer": { "voltage": "480 V, 3 phase, 60 Hz", "bus": "4000 A", "shortCircuit": "65 kA" },
       "paymentTerms": "20% order, 70% shipment, 10% commissioning", "validityDays": 60, "leadTimeWeeks": 22,
       "exclusions": [], "assumptions": ["Standard factory paint finish"],
       "lineItems": [
@@ -35,7 +35,7 @@
     },
     {
       "key": "cordova", "name": "Cordova Switchgear Works (synthetic)", "bidFile": "bid-cordova.pdf",
-      "offer": { "voltage": "480 V", "bus": "4000 A", "shortCircuit": "50 kA" },
+      "offer": { "voltage": "480 V, 3 phase, 60 Hz", "bus": "4000 A", "shortCircuit": "50 kA" },
       "validityDays": 45, "leadTimeWeeks": 26,
       "exclusions": ["Seismic certification"], "assumptions": [],
       "lineItems": [
