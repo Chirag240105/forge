@@ -31,7 +31,9 @@ function renderPdfBuffer(payload: {
   names: Map<string, string>;
 }): Promise<Buffer> {
   // Agents write database ids into their text. A reader needs the vendor or file name.
-  const named = (text: string) => text.replace(/\b[0-9a-f]{24}\b/g, (id) => payload.names.get(id) ?? id);
+  // A bid id has no name of its own; the vendor is already on the same line.
+  const named = (text: string) =>
+    text.replace(/Bid [0-9a-f]{24}/g, "Bid").replace(/\b[0-9a-f]{24}\b/g, (id) => payload.names.get(id) ?? id);
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50 });
     const chunks: Buffer[] = [];
