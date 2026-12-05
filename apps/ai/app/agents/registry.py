@@ -7,6 +7,7 @@ from app.agents.specification_compliance.agent import SpecificationComplianceAge
 from app.agents.vendor_intelligence.agent import VendorIntelligenceAgent
 from app.domain.enums import AgentType
 
+# Singleton registry mapping each AgentType enum to its specialist implementation.
 _REGISTRY: dict[AgentType, SpecialistAgent] = {
     AgentType.DOCUMENT_INTELLIGENCE: DocumentIntelligenceAgent(),
     AgentType.BID_ANALYSIS: BidAnalysisAgent(),
@@ -18,6 +19,7 @@ _REGISTRY: dict[AgentType, SpecialistAgent] = {
 
 
 def get_agent(agent_type: AgentType) -> SpecialistAgent:
+    """Resolves a specialist agent by AgentType or raises ValueError if unregistered."""
     agent = _REGISTRY.get(agent_type)
     if agent is None:
         raise ValueError(f"No specialist agent registered for {agent_type}")

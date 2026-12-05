@@ -14,12 +14,5 @@ services:
       interval: 10s
       retries: 10
 
-  s3:
-    image: chrislusf/seaweedfs:4.48
-    command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
-    ports: ["127.0.0.1:8333:8333"]
-    volumes: ["s3-data:/data"]
-
 volumes:
   mongo-data:
-  s3-data:

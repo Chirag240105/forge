@@ -81,6 +81,11 @@ export interface ObjectiveExecutionResponse {
   };
 }
 
+/**
+ * AiServiceClient encapsulates service-to-service HTTP calls from the TypeScript
+ * Business API to the internal Python FastAPI AI service, attaching x-internal-token
+ * and x-correlation-id on every request.
+ */
 export interface AiServiceClient {
   processDocument(payload: DocumentProcessingPayload): Promise<DocumentProcessingResponse>;
   executeObjective(payload: ObjectiveExecutionPayload): Promise<ObjectiveExecutionResponse>;

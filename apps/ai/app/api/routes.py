@@ -29,11 +29,13 @@ class ResumeRequest(BaseModel):
 
 @router.get("/health")
 async def health():
+    """Lightweight liveness probe for Docker and load balancers."""
     return {"status": "ok", "service": "forge-ai"}
 
 
 @router.post("/internal/v1/document-processing", dependencies=[Depends(verify_internal_token)])
 async def process_document(req: DocumentProcessingRequest):
+    """Parses uploaded document bytes (PDF, DOCX, XLSX, CSV, TXT) preserving page references."""
     if not req.contentBase64:
         return {
             "documentId": req.documentId,

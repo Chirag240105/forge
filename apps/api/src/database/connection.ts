@@ -5,6 +5,10 @@ import { logger } from "../common/utils/logger.js";
 let client: MongoClient | null = null;
 let database: Db | null = null;
 
+/**
+ * Establishes and caches the singleton MongoDB connection pool.
+ * Accepts optional overrides for integration tests running against mongodb-memory-server.
+ */
 export async function connectToDatabase(uriOverride?: string, dbNameOverride?: string): Promise<Db> {
   if (database) {
     return database;
@@ -26,6 +30,7 @@ export async function connectToDatabase(uriOverride?: string, dbNameOverride?: s
   return database;
 }
 
+/** Returns the active Db handle or throws if connectToDatabase() has not been called. */
 export function getDb(): Db {
   if (!database) {
     throw new Error("Database not initialized. Call connectToDatabase() first.");
@@ -33,6 +38,7 @@ export function getDb(): Db {
   return database;
 }
 
+/** Returns the active MongoClient handle (useful for multi-document transactions). */
 export function getMongoClient(): MongoClient {
   if (!client) {
     throw new Error("MongoClient not initialized. Call connectToDatabase() first.");
@@ -40,6 +46,7 @@ export function getMongoClient(): MongoClient {
   return client;
 }
 
+/** Gracefully closes the MongoDB connection pool during server shutdown or test teardown. */
 export async function disconnectFromDatabase(): Promise<void> {
   if (client) {
     await client.close();
@@ -49,6 +56,7 @@ export async function disconnectFromDatabase(): Promise<void> {
   }
 }
 
+/** Executes a lightweight ping command for the /health readiness endpoint. */
 export async function pingDatabase(): Promise<boolean> {
   if (!database) {
     return false;

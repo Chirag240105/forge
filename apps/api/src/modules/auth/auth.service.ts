@@ -6,6 +6,10 @@ import { ConflictError, UnauthorizedError } from "../../common/errors/app-error.
 import { signAccessToken } from "../../common/middleware/auth.js";
 import { recordAuditEvent } from "../audit/audit.service.js";
 
+/**
+ * Registers a new tenant organization, its initial admin user (Argon2id password hash),
+ * and an active ORG_ADMIN membership, returning a signed JWT access token.
+ */
 export async function registerOrganizationAndAdmin(params: {
   organizationName: string;
   organizationSlug: string;

@@ -13,6 +13,10 @@ const decisionSchema = z.object({
   comments: z.string().max(2000).optional(),
 });
 
+/**
+ * Human review and approval routes: records approver decisions with optimistic
+ * concurrency and transitions the parent objective to COMPLETED or NEEDS_ATTENTION.
+ */
 export const approvalsRouter = Router();
 
 approvalsRouter.get("/", authenticate, async (req, res) => {

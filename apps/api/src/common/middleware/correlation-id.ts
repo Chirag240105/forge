@@ -10,6 +10,10 @@ declare global {
   }
 }
 
+/**
+ * Propagates an incoming X-Correlation-Id header or generates a new UUID so every
+ * API log, audit event, and downstream AI service call can be traced end-to-end.
+ */
 export function correlationIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const incoming = req.header("x-correlation-id");
   const correlationId = incoming && incoming.trim().length > 0 ? incoming.trim() : randomUUID();

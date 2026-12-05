@@ -28,7 +28,7 @@ Construction procurement teams reconcile fragmented specifications, supplier bid
 | Business API | TypeScript (strict), Node.js 22, Express 5, Zod, Ajv, Pino, PDFKit |
 | AI Service | Python 3.11+, FastAPI, LangGraph, Pydantic v2, pypdf, python-docx, openpyxl |
 | Database | MongoDB (Mongoose-free native driver with explicit compound indexes) |
-| Object Storage | AWS S3 (SeaweedFS in local Docker Compose; `InMemoryStorageProvider` in tests) |
+| Object Storage | Private AWS S3 (`InMemoryStorageProvider` in automated tests) |
 | Contracts | JSON Schema (Draft 2020-12) in `packages/contracts/schemas/` |
 
 ## 6. Repository Structure
@@ -42,7 +42,7 @@ forge/
 ├── docs/
 │   ├── adr/                 # Architecture Decision Records (ADR-001..008)
 │   ├── PRD.md, ARCHITECTURE.md, DATABASE.md, AGENT_SPECIFICATIONS.md, ...
-├── docker-compose.yml       # Local MongoDB replica set + SeaweedFS S3
+├── docker-compose.yml       # Local MongoDB replica set
 └── .env.example
 ```
 
@@ -79,23 +79,30 @@ See [.env.example](.env.example) for all configuration keys, defaults, and requi
 
 ## 18. Local Setup & 19. Docker Setup
 1. Copy `.env.example` to `.env`.
-2. Start local MongoDB + S3: `docker compose up -d`.
-3. Install & run Business API:
+2. Start local MongoDB: `docker compose up -d`.
+3. Configure AWS access and create the private bucket as described below. The API uses actual AWS S3 in local development.
+4. Install & run Business API:
    ```bash
    cd apps/api && npm install && npm run dev
    ```
-4. Install & run Python AI Service:
+5. Install & run Python AI Service:
    ```bash
    cd apps/ai && python -m venv .venv && .venv/Scripts/activate && pip install -e ".[dev]"
    uvicorn app.main:app --reload --port 8000
    ```
 
-## 20. Database Setup & 21. S3 Setup
+## 20. Database Setup & 21. AWS S3 Setup
 - `apps/api/src/server.ts` runs `ensureDatabaseIndexes(db)` idempotently on startup.
-- Local S3 uses SeaweedFS (`http://localhost:8333`); production uses private AWS S3 buckets with IAM least-privilege.
+- Create an AWS account and a private S3 bucket in the region configured by `AWS_REGION` (default `ap-south-1`); set its name in `AWS_S3_BUCKET`. Forge does not create AWS resources automatically.
+- Keep all S3 Block Public Access settings enabled, enable default server-side encryption, and enable bucket versioning if recovery is required.
+- Grant the API identity least-privilege `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` access on `arn:aws:s3:::<bucket>/*`; restrict bucket administration to operators. Production should use an IAM role or workload identity, never long-lived keys.
+- Configure bucket CORS for exact web app origins, allow `PUT` and the required signed headers, and expose only headers the client needs. Browser uploads must send the same content type used to request the URL.
+- Add a lifecycle rule to abort incomplete multipart uploads (for example, after 7 days), plus access logging/CloudTrail data events and monitoring appropriate to your retention requirements.
+- Local credentials use the AWS SDK default credential provider chain. For IAM Identity Center, run `aws configure sso`, then `aws sso login --profile <profile>` and set `AWS_PROFILE=<profile>`. For a standard profile, run `aws configure` and optionally set `AWS_PROFILE`. Explicit environment credentials are supported by the SDK chain but are optional; never commit them. Keep `.env` out of Git.
+- Short-lived links are used. MongoDB stores metadata, checksums, and S3 object keys; document bytes remain in S3. Upload completion checks size, content type, file signature, and SHA-256 before processing.
 
 ## 22. AI Provider Configuration
-Set `LLM_PROVIDER=mock` for offline/deterministic tests, or `LLM_PROVIDER=openai-compatible` with `LLM_MODEL`, `LLM_API_KEY`, and `LLM_BASE_URL`. See [docs/adr/ADR-002-llm-provider-abstraction.md](docs/adr/ADR-002-llm-provider-abstraction.md).
+Set `LLM_PROVIDER=mock` for offline/deterministic tests, or `LLM_PROVIDER=gemini` with `LLM_MODEL=gemini-2.5-flash`, `LLM_API_KEY`, and `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta`. See [docs/adr/ADR-002-llm-provider-abstraction.md](docs/adr/ADR-002-llm-provider-abstraction.md).
 
 ## 23. Running Tests
 - **TypeScript API (Vitest + MongoDB Memory Server):** `cd apps/api && npm test && npm run typecheck`

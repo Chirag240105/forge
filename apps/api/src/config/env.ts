@@ -1,6 +1,11 @@
 import "dotenv/config";
 import { z } from "zod";
 
+/**
+ * Zod schema defining all environment variables required by the Business API.
+ * Defaults are provided for local development and automated tests; production
+ * deployments must override secrets (JWT_SECRET, INTERNAL_SERVICE_SECRET).
+ */
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -17,21 +22,16 @@ const envSchema = z.object({
     .min(16)
     .default("dev-only-jwt-secret-change-in-production-32chars"),
   JWT_EXPIRES_IN: z.string().default("8h"),
+  // Shared secret used to authenticate internal requests from the Business API to the AI service.
   INTERNAL_SERVICE_SECRET: z
     .string()
     .min(16)
     .default("dev-only-internal-service-secret-change-me"),
 
-  STORAGE_MODE: z.enum(["s3", "mock"]).default("s3"),
-  S3_ENDPOINT: z.string().default("http://localhost:8333"),
-  S3_REGION: z.string().default("us-east-1"),
-  S3_BUCKET: z.string().default("forge-local"),
-  S3_ACCESS_KEY_ID: z.string().default("local"),
-  S3_SECRET_ACCESS_KEY: z.string().default("local"),
-  S3_FORCE_PATH_STYLE: z
-    .string()
-    .transform((v) => v !== "false")
-    .default("true"),
+  AWS_REGION: z.string().default("ap-south-1"),
+  AWS_S3_BUCKET: z.string().default("forge-documents"),
+  AWS_S3_UPLOAD_URL_EXPIRY_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
+  AWS_S3_DOWNLOAD_URL_EXPIRY_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
   MAX_UPLOAD_SIZE_BYTES: z.coerce.number().int().positive().default(25 * 1024 * 1024),
 
   AI_SERVICE_URL: z.string().default("http://localhost:8000"),
@@ -46,6 +46,10 @@ export type Env = z.infer<typeof envSchema>;
 
 let cachedEnv: Env | null = null;
 
+/**
+ * Parses and caches validated environment configuration on first access so
+ * misconfigured deployments fail fast at startup.
+ */
 export function getEnv(): Env {
   if (cachedEnv) {
     return cachedEnv;
@@ -58,6 +62,7 @@ export function getEnv(): Env {
   return cachedEnv;
 }
 
+/** Clears the cached environment object (used by tests that mutate process.env). */
 export function resetEnvCache(): void {
   cachedEnv = null;
 }

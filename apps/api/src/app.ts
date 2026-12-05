@@ -22,6 +22,10 @@ import { projectsRouter } from "./modules/projects/projects.routes.js";
 import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { vendorsRouter } from "./modules/vendors/vendors.routes.js";
 
+/**
+ * Constructs and configures the Express 5 Business API application with security
+ * headers, CORS, rate limiting, correlation IDs, versioned /v1 routes, and error handling.
+ */
 export function createApp() {
   const env = getEnv();
   const app = express();

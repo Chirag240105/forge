@@ -7,7 +7,7 @@ import { BadRequestError, NotFoundError } from "../../common/errors/app-error.js
 import { getDb } from "../../database/connection.js";
 import type { DocumentDoc, DocumentVersionDoc } from "../../database/models/documents.js";
 import { getStorageProvider } from "../../integrations/storage/storage-provider.js";
-import { completeDocumentUpload, requestDocumentUpload } from "./documents.service.js";
+import { completeDocumentUpload, deleteDocument, requestDocumentUpload } from "./documents.service.js";
 
 const uploadUrlSchema = z.object({
   packageId: z.string().optional(),
@@ -47,6 +47,10 @@ documentsRouter.post(
     res.status(201).json(result);
   },
 );
+
+documentsRouter.delete("/documents/:documentId", authenticate, requireRoles("ORG_ADMIN", "PROJECT_MANAGER", "PROCUREMENT_MANAGER"), async (req, res) => {
+  res.json(await deleteDocument(req.principal!, req.params.documentId as string));
+});
 
 documentsRouter.post(
   "/documents/:documentId/complete-upload",

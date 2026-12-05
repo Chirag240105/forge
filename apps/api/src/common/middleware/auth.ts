@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify } from "jose"; // JOSE stands JavaScript Object Signing and Encryption
+// used for creating, signing, verifying and decoding JWT tokens.
 import { ObjectId } from "mongodb";
 import { getEnv } from "../../config/env.js";
 import { getDb } from "../../database/connection.js";
@@ -20,6 +21,8 @@ function getJwtKey(): Uint8Array {
   return new TextEncoder().encode(getEnv().JWT_SECRET);
 }
 
+/** Signs a short-lived HS256 JWT containing the user's subject ID and default org ID. */
+// HS256 Uses the same secret key to sign and verify JWTs, not as secure as RS256 where public/private key pairs are used.
 export async function signAccessToken(payload: {
   userId: string;
   organizationId: string;
@@ -40,7 +43,7 @@ export async function signAccessToken(payload: {
 /**
  * Authenticates the Bearer JWT and resolves the active membership from MongoDB.
  * Security rule: Never trust role or organization claims from the token alone;
- * always verify active membership in the database.
+ * always verify active membership and role in the database on every request.
  */
 export async function authenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.header("authorization");
@@ -105,6 +108,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
   next();
 }
 
+/** Middleware factory enforcing that the authenticated principal holds one of the allowed roles. */
 export function requireRoles(...allowedRoles: Role[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const principal = req.principal;

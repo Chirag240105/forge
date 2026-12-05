@@ -7,6 +7,10 @@ interface ValidationSchemas {
   params?: ZodSchema;
 }
 
+/**
+ * Express middleware factory that validates route params, query strings, and JSON
+ * bodies against Zod schemas before reaching the controller.
+ */
 export function validateRequest(schemas: ValidationSchemas) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (schemas.params) {
@@ -14,6 +18,7 @@ export function validateRequest(schemas: ValidationSchemas) {
     }
     if (schemas.query) {
       const parsedQuery = schemas.query.parse(req.query);
+      // Express 5 defines req.query as a read-only getter on IncomingMessage; redefine it cleanly.
       Object.defineProperty(req, "query", {
         value: parsedQuery,
         configurable: true,

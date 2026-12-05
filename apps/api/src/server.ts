@@ -4,6 +4,10 @@ import { connectToDatabase, disconnectFromDatabase } from "./database/connection
 import { ensureDatabaseIndexes } from "./database/indexes/ensure-indexes.js";
 import { createApp } from "./app.js";
 
+/**
+ * Application entrypoint: connects to MongoDB, ensures all required indexes exist,
+ * starts the HTTP server, and registers SIGINT/SIGTERM graceful shutdown handlers.
+ */
 async function start() {
   const env = getEnv();
   const db = await connectToDatabase();

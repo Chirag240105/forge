@@ -20,6 +20,7 @@ from app.verification.verifier import VerificationSummary, verify_agent_results
 
 
 def _node_validate_request(state: ForgeGraphState) -> ForgeGraphState:
+    """Validates the incoming ObjectiveExecutionRequest payload and initializes graph collections."""
     req = ObjectiveExecutionRequest.model_validate(state["request"])
     return {
         "request": req.model_dump(),
@@ -31,6 +32,7 @@ def _node_validate_request(state: ForgeGraphState) -> ForgeGraphState:
 
 
 def _node_interpret_objective(state: ForgeGraphState) -> ForgeGraphState:
+    """Normalizes the user's natural-language procurement objective before planning."""
     req = ObjectiveExecutionRequest.model_validate(state["request"])
     return {
         "interpreted_intent": req.rawRequest.strip(),
@@ -39,6 +41,7 @@ def _node_interpret_objective(state: ForgeGraphState) -> ForgeGraphState:
 
 
 def _node_create_plan(state: ForgeGraphState) -> ForgeGraphState:
+    """Builds and checkpoints a bounded, dependency-aware task graph (skips if resuming)."""
     if state.get("plan"):
         return {"status": "PLANNED"}
     req = ObjectiveExecutionRequest.model_validate(state["request"])
@@ -49,6 +52,10 @@ def _node_create_plan(state: ForgeGraphState) -> ForgeGraphState:
 
 
 async def _node_execute_agents(state: ForgeGraphState) -> ForgeGraphState:
+    """
+    Executes planned specialist agents in topological dependency waves, enforcing
+    concurrency limits, isolating individual agent failures, and checkpointing each wave.
+    """
     settings = get_settings()
     req = ObjectiveExecutionRequest.model_validate(state["request"])
     plan = ExecutionPlan.model_validate(state["plan"])

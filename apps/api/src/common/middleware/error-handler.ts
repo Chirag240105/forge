@@ -3,6 +3,10 @@ import { ZodError } from "zod";
 import { AppError } from "../errors/app-error.js";
 import { logger } from "../utils/logger.js";
 
+/**
+ * Central Express 5 error handler. Converts typed AppErrors, Zod validation failures,
+ * and MongoDB duplicate-key errors into consistent JSON responses without leaking stack traces.
+ */
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   const correlationId = req.correlationId ?? "unknown";
 
@@ -33,7 +37,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  // Handle MongoDB duplicate key error cleanly
+  // Map MongoDB E11000 duplicate key errors to HTTP 409 Conflict instead of 500.
   if (typeof err === "object" && err !== null && "code" in err && (err as { code: number }).code === 11000) {
     res.status(409).json({
       error: {

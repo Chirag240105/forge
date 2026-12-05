@@ -1,12 +1,16 @@
 import {
   GetObjectCommand,
   HeadObjectCommand,
+  DeleteObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getEnv } from "../../config/env.js";
 
+/**
+ * StorageProvider abstracts private AWS S3 and the in-memory test adapter.
+ */
 export interface StorageProvider {
   createPresignedUploadUrl(params: {
     key: string;
@@ -22,6 +26,7 @@ export interface StorageProvider {
   putObject(params: { key: string; body: Buffer; contentType: string }): Promise<void>;
   getObjectBuffer(key: string): Promise<Buffer>;
   headObject(key: string): Promise<{ contentLength: number; contentType?: string } | null>;
+  deleteObject(key: string): Promise<void>;
 }
 
 export class S3StorageProvider implements StorageProvider {
@@ -30,15 +35,9 @@ export class S3StorageProvider implements StorageProvider {
 
   constructor() {
     const env = getEnv();
-    this.bucket = env.S3_BUCKET;
+    this.bucket = env.AWS_S3_BUCKET;
     this.client = new S3Client({
-      region: env.S3_REGION,
-      endpoint: env.S3_ENDPOINT || undefined,
-      forcePathStyle: env.S3_FORCE_PATH_STYLE,
-      credentials: {
-        accessKeyId: env.S3_ACCESS_KEY_ID,
-        secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-      },
+      region: env.AWS_REGION,
     });
   }
 
@@ -47,7 +46,7 @@ export class S3StorageProvider implements StorageProvider {
     contentType: string;
     expiresInSeconds?: number;
   }) {
-    const expiresInSeconds = params.expiresInSeconds ?? 300;
+    const expiresInSeconds = params.expiresInSeconds ?? getEnv().AWS_S3_UPLOAD_URL_EXPIRY_SECONDS;
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: params.key,
@@ -58,7 +57,7 @@ export class S3StorageProvider implements StorageProvider {
   }
 
   async createPresignedDownloadUrl(params: { key: string; expiresInSeconds?: number }) {
-    const expiresInSeconds = params.expiresInSeconds ?? 120;
+    const expiresInSeconds = params.expiresInSeconds ?? getEnv().AWS_S3_DOWNLOAD_URL_EXPIRY_SECONDS;
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: params.key,
@@ -104,14 +103,22 @@ export class S3StorageProvider implements StorageProvider {
         contentLength: res.ContentLength ?? 0,
         contentType: res.ContentType,
       };
-    } catch {
-      return null;
+    } catch (error) {
+      if (error && typeof error === "object" && "$metadata" in error) {
+        const metadata = error.$metadata as { httpStatusCode?: number };
+        if (metadata.httpStatusCode === 404) return null;
+      }
+      throw error;
     }
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 }
 
 /**
- * In-memory storage adapter for automated tests so cloud/SeaweedFS is not mandatory.
+ * In-memory storage adapter for automated tests without AWS credentials.
  */
 export class InMemoryStorageProvider implements StorageProvider {
   private readonly store = new Map<string, { body: Buffer; contentType: string }>();
@@ -160,6 +167,10 @@ export class InMemoryStorageProvider implements StorageProvider {
     }
     return { contentLength: item.body.length, contentType: item.contentType };
   }
+
+  async deleteObject(key: string): Promise<void> {
+    this.store.delete(key);
+  }
 }
 
 let activeStorageProvider: StorageProvider | null = null;
@@ -169,8 +180,7 @@ export function getStorageProvider(): StorageProvider {
     return activeStorageProvider;
   }
   const env = getEnv();
-  activeStorageProvider =
-    env.STORAGE_MODE === "mock" ? new InMemoryStorageProvider() : new S3StorageProvider();
+  activeStorageProvider = env.NODE_ENV === "test" ? new InMemoryStorageProvider() : new S3StorageProvider();
   return activeStorageProvider;
 }
 

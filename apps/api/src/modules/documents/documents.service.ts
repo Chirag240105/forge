@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import { ObjectId } from "mongodb";
@@ -26,6 +26,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "text/plain",
 ]);
 
+/**
+ * Strips directory traversal segments and enforces the allowed procurement file extension list.
+ */
 export function sanitizeFileName(rawName: string): string {
   const base = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, "_");
   if (!base || base.startsWith(".")) {
@@ -154,12 +157,12 @@ export async function requestDocumentUpload(
   }
 
   const versionId = new ObjectId();
-  const s3Key = `${principal.organizationId.toHexString()}/${projectId.toHexString()}/${documentId.toHexString()}/v${nextVersion}/${safeName}`;
+  const s3Key = `${principal.organizationId.toHexString()}/${projectId.toHexString()}/${documentId.toHexString()}/v${nextVersion}/${randomUUID()}`;
   const storage = getStorageProvider();
   const uploadSlot = await storage.createPresignedUploadUrl({
     key: s3Key,
     contentType: params.mimeType,
-    expiresInSeconds: 300,
+    expiresInSeconds: env.AWS_S3_UPLOAD_URL_EXPIRY_SECONDS,
   });
 
   const versionRecord: DocumentVersionDoc = {
@@ -247,8 +250,11 @@ export async function completeDocumentUpload(
   }
 
   const env = getEnv();
-  if (head.contentLength > env.MAX_UPLOAD_SIZE_BYTES) {
-    throw new BadRequestError("Uploaded object exceeds maximum allowed size");
+  if (head.contentLength !== version.sizeBytes || head.contentLength > env.MAX_UPLOAD_SIZE_BYTES) {
+    throw new BadRequestError("Uploaded object size does not match the requested upload");
+  }
+  if (head.contentType !== version.mimeType) {
+    throw new BadRequestError("Uploaded object content type does not match the requested upload");
   }
 
   const fileBytes = await storage.getObjectBuffer(version.s3.key);
@@ -334,4 +340,27 @@ export async function completeDocumentUpload(
       error: (err as Error).message,
     };
   }
+}
+
+/** Remove S3 objects before deleting their MongoDB references so failures remain retryable. */
+export async function deleteDocument(principal: AuthenticatedPrincipal, documentId: string) {
+  if (!ObjectId.isValid(documentId)) throw new BadRequestError("Invalid documentId");
+  const db = getDb();
+  const docId = new ObjectId(documentId);
+  const doc = await db.collection<DocumentDoc>("documents").findOne({
+    _id: docId,
+    organizationId: principal.organizationId,
+  });
+  if (!doc) throw new NotFoundError("Document not found");
+  assertProjectAccess(principal, doc.projectId);
+
+  const versions = await db.collection<DocumentVersionDoc>("documentVersions")
+    .find({ documentId: docId, organizationId: principal.organizationId }).toArray();
+  const storage = getStorageProvider();
+  for (const version of versions) await storage.deleteObject(version.s3.key);
+
+  await db.collection("extractedArtifacts").deleteMany({ documentId: docId, organizationId: principal.organizationId });
+  await db.collection("documentVersions").deleteMany({ documentId: docId, organizationId: principal.organizationId });
+  await db.collection<DocumentDoc>("documents").deleteOne({ _id: docId, organizationId: principal.organizationId });
+  return { documentId: docId.toHexString(), deleted: true };
 }

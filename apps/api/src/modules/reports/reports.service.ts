@@ -92,6 +92,10 @@ function renderPdfBuffer(payload: {
   });
 }
 
+/**
+ * Generates an immutable, versioned PDF procurement report from verified findings,
+ * bid comparisons, and approval status, and stores it in private object storage.
+ */
 export async function generateObjectiveReport(
   principal: AuthenticatedPrincipal,
   objectiveIdStr: string,

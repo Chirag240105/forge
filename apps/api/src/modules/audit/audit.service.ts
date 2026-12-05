@@ -15,6 +15,10 @@ export interface RecordAuditParams {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Appends an immutable audit event to the auditLogs collection.
+ * Used to trace security-sensitive actions, state transitions, and human approvals.
+ */
 export async function recordAuditEvent(params: RecordAuditParams): Promise<void> {
   const db = getDb();
   const doc: Omit<AuditLogDoc, "_id"> = {

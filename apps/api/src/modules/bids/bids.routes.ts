@@ -36,6 +36,10 @@ const createBidSchema = z.object({
   lineItems: z.array(lineItemInputSchema).default([]),
 });
 
+/**
+ * Bid submission routes: persists supplier bids and line items while computing
+ * line totals and quotedTotal deterministically via Decimal.js.
+ */
 export const bidsRouter = Router();
 
 bidsRouter.post(

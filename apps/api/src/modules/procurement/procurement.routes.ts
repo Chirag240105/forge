@@ -37,6 +37,9 @@ const updatePackageSchema = z.object({
   evaluationCriteria: z.array(criterionSchema).min(1).optional(),
 });
 
+/**
+ * Validates that weighted evaluation criteria sum to 1.0 before saving a package.
+ */
 function validateCriteriaWeights(criteria: Array<{ key: string; weight: number }>): void {
   const sum = criteria.reduce((acc, c) => acc + c.weight, 0);
   if (Math.abs(sum - 1) > 0.001) {

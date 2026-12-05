@@ -56,6 +56,10 @@ export function assertObjectiveTransition(from: ObjectiveStatus, to: ObjectiveSt
   }
 }
 
+/**
+ * Creates a durable procurement objective (with idempotencyKey deduplication) and
+ * enqueues a corresponding EXECUTE_OBJECTIVE record in jobQueue before returning.
+ */
 export async function createObjective(
   principal: AuthenticatedPrincipal,
   params: {
