@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0",
+  "taskId": "task-spec-001",
+  "objectiveId": "obj-switchgear-001",
+  "projectId": "proj-ncdc-01",
+  "packageId": "pkg-480v-switchgear",
+  "agentId": "SPECIFICATION_COMPLIANCE",
+  "agentVersion": "1.0.0",
+  "status": "SUCCEEDED",
+  "summary": "One rated current deviation identified; requires engineer review.",
+  "findings": [
+    {
+      "findingId": "finding-001",
+      "category": "TECHNICAL_COMPLIANCE",
+      "subject": "Main busbar rated continuous current",
+      "claim": "Vendor B offered 3200A busbar against 4000A project specification requirement.",
+      "assessment": "NON_COMPLIANT",
+      "severity": "HIGH",
+      "confidence": 0.94,
+      "evidence": [
+        {
+          "documentId": "doc-spec-01",
+          "documentVersionId": "ver-spec-01",
+          "page": 4,
+          "section": "2.1 Electrical Ratings",
+          "excerpt": "Main horizontal busbar shall be rated 4000A continuous at 480V, 3-phase, 60Hz.",
+          "sourceType": "DIRECT"
+        },
+        {
+          "documentId": "doc-bid-b",
+          "documentVersionId": "ver-bid-b-1",
+          "page": 2,
+          "section": "Technical Schedule",
+          "excerpt": "Main busbar rating: 3200A copper, 480V.",
+          "sourceType": "DIRECT"
+        }
+      ],
+      "limitations": [],
+      "isInference": false,
+      "requiresHumanReview": true
+    }
+  ],
+  "warnings": [],
+  "unknowns": [],
+  "requiresHumanReview": true,
+  "executionMetadata": {
+    "provider": "mock",
+    "model": "mock-deterministic-v1",
+    "promptVersion": "spec-compliance-v1",
+    "durationMs": 12,
+    "inputTokens": 450,
+    "outputTokens": 180,
+    "estimatedCostUsd": 0.0
+  }
+}

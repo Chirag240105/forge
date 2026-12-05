@@ -1,0 +1,232 @@
+import asyncio
+from langgraph.graph import END, START, StateGraph
+from app.agents.base import AgentExecutionContext
+from app.agents.registry import get_agent
+from app.config.settings import get_settings
+from app.domain.contracts import (
+    AgentResult,
+    ExecutionMetadata,
+    ExecutionPlan,
+    ObjectiveExecutionRequest,
+)
+from app.domain.enums import AgentStatus
+from app.llm.factory import get_llm_provider
+from app.llm.interfaces import TokenBudgetTracker
+from app.orchestration.planner import build_execution_plan
+from app.orchestration.state import ForgeGraphState
+from app.persistence.checkpointing import get_checkpoint_store
+from app.synthesis.report_builder import build_synthesis
+from app.verification.verifier import VerificationSummary, verify_agent_results
+
+
+def _node_validate_request(state: ForgeGraphState) -> ForgeGraphState:
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    return {
+        "request": req.model_dump(),
+        "completed_task_keys": list(state.get("completed_task_keys", [])),
+        "agent_results": list(state.get("agent_results", [])),
+        "errors": list(state.get("errors", [])),
+        "status": "VALIDATED",
+    }
+
+
+def _node_interpret_objective(state: ForgeGraphState) -> ForgeGraphState:
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    return {
+        "interpreted_intent": req.rawRequest.strip(),
+        "status": "INTERPRETED",
+    }
+
+
+def _node_create_plan(state: ForgeGraphState) -> ForgeGraphState:
+    if state.get("plan"):
+        return {"status": "PLANNED"}
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    plan = build_execution_plan(req)
+    next_state = {**state, "plan": plan.model_dump(), "status": "PLANNED"}
+    get_checkpoint_store().save(req.executionId, dict(next_state))
+    return {"plan": plan.model_dump(), "status": "PLANNED"}
+
+
+async def _node_execute_agents(state: ForgeGraphState) -> ForgeGraphState:
+    settings = get_settings()
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    plan = ExecutionPlan.model_validate(state["plan"])
+    llm = get_llm_provider()
+    budget = TokenBudgetTracker(
+        max_tokens=settings.OBJECTIVE_MAX_TOKENS,
+        max_cost_usd=settings.OBJECTIVE_MAX_COST_USD,
+    )
+
+    completed_keys = set(state.get("completed_task_keys", []))
+    results_dicts = list(state.get("agent_results", []))
+    prior_results: dict[str, AgentResult] = {
+        r["taskId"]: AgentResult.model_validate(r) for r in results_dicts
+    }
+    errors = list(state.get("errors", []))
+
+    ctx = AgentExecutionContext(
+        organization_id=req.organizationId,
+        project_id=req.projectId,
+        package_id=req.packageId,
+        objective_id=req.objectiveId,
+        execution_id=req.executionId,
+        raw_request=req.rawRequest,
+        package_context=req.packageContext,
+        documents=req.authorizedDocuments,
+        bids=req.bids,
+        llm=llm,
+        budget_tracker=budget,
+        prior_results=prior_results,
+    )
+
+    # Execute tasks in topological waves respecting dependencies & maxParallel
+    remaining = [t for t in plan.tasks if t.taskKey not in completed_keys]
+    while remaining:
+        ready = [t for t in remaining if all(dep in completed_keys for dep in t.dependsOn)]
+        if not ready:
+            break
+        batch = ready[: plan.maxParallel]
+
+        async def _run_one(task):
+            agent = get_agent(task.agentType)
+            try:
+                res = await agent.execute(task, ctx)
+                return task.taskKey, res, None
+            except Exception as exc:
+                failed_res = AgentResult(
+                    schemaVersion="1.0",
+                    taskId=task.taskKey,
+                    objectiveId=req.objectiveId,
+                    projectId=req.projectId,
+                    packageId=req.packageId,
+                    agentId=task.agentType,
+                    status=AgentStatus.FAILED,
+                    summary=f"Agent execution failed: {exc}",
+                    findings=[],
+                    warnings=[str(exc)],
+                    unknowns=[],
+                    requiresHumanReview=True,
+                    executionMetadata=ExecutionMetadata(
+                        provider=llm.provider_name,
+                        model=llm.model_name,
+                        promptVersion=agent.prompt_version,
+                        durationMs=0,
+                        inputTokens=0,
+                        outputTokens=0,
+                        estimatedCostUsd=0.0,
+                    ),
+                )
+                return task.taskKey, failed_res, str(exc)
+
+        batch_outcomes = await asyncio.gather(*[_run_one(t) for t in batch])
+        for task_key, res, err in batch_outcomes:
+            completed_keys.add(task_key)
+            prior_results[task_key] = res
+            results_dicts.append(res.model_dump())
+            if err:
+                errors.append(f"{task_key}: {err}")
+
+        remaining = [t for t in remaining if t.taskKey not in completed_keys]
+        # Persist checkpoint after each wave for crash recovery
+        get_checkpoint_store().save(
+            req.executionId,
+            {
+                **state,
+                "completed_task_keys": sorted(completed_keys),
+                "agent_results": results_dicts,
+                "errors": errors,
+                "status": "EXECUTING",
+            },
+        )
+
+    total_in = sum(r["executionMetadata"]["inputTokens"] for r in results_dicts)
+    total_out = sum(r["executionMetadata"]["outputTokens"] for r in results_dicts)
+    total_cost = round(sum(r["executionMetadata"]["estimatedCostUsd"] for r in results_dicts), 6)
+
+    return {
+        "completed_task_keys": sorted(completed_keys),
+        "agent_results": results_dicts,
+        "errors": errors,
+        "total_usage": {
+            "inputTokens": total_in,
+            "outputTokens": total_out,
+            "estimatedCostUsd": total_cost,
+        },
+        "status": "EXECUTED",
+    }
+
+
+def _node_verify_evidence(state: ForgeGraphState) -> ForgeGraphState:
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    results = [AgentResult.model_validate(r) for r in state.get("agent_results", [])]
+    summary = verify_agent_results(results, req.authorizedDocuments)
+    return {
+        "agent_results": [r.model_dump() for r in results],
+        "verification_summary": {
+            "verifiedCount": summary.verified_count,
+            "rejectedCount": summary.rejected_count,
+            "needsHumanReviewCount": summary.needs_human_review_count,
+            "conflicts": summary.conflicts,
+            "notes": summary.notes,
+        },
+        "status": "VERIFIED",
+    }
+
+
+def _node_synthesize(state: ForgeGraphState) -> ForgeGraphState:
+    req = ObjectiveExecutionRequest.model_validate(state["request"])
+    results = [AgentResult.model_validate(r) for r in state.get("agent_results", [])]
+    v_raw = state.get("verification_summary", {})
+    v_sum = VerificationSummary(
+        verified_count=v_raw.get("verifiedCount", 0),
+        rejected_count=v_raw.get("rejectedCount", 0),
+        needs_human_review_count=v_raw.get("needsHumanReviewCount", 0),
+        conflicts=v_raw.get("conflicts", []),
+        notes=v_raw.get("notes", []),
+    )
+    synthesis = build_synthesis(req.rawRequest, results, v_sum)
+    final_state = {
+        **state,
+        "synthesis": synthesis,
+        "status": "AWAITING_HUMAN_REVIEW",
+    }
+    get_checkpoint_store().save(req.executionId, dict(final_state))
+    return {
+        "synthesis": synthesis,
+        "status": "AWAITING_HUMAN_REVIEW",
+    }
+
+
+def build_forge_graph():
+    graph = StateGraph(ForgeGraphState)
+    graph.add_node("validate_request", _node_validate_request)
+    graph.add_node("interpret_objective", _node_interpret_objective)
+    graph.add_node("create_plan", _node_create_plan)
+    graph.add_node("execute_agents", _node_execute_agents)
+    graph.add_node("verify_evidence", _node_verify_evidence)
+    graph.add_node("synthesize", _node_synthesize)
+
+    graph.add_edge(START, "validate_request")
+    graph.add_edge("validate_request", "interpret_objective")
+    graph.add_edge("interpret_objective", "create_plan")
+    graph.add_edge("create_plan", "execute_agents")
+    graph.add_edge("execute_agents", "verify_evidence")
+    graph.add_edge("verify_evidence", "synthesize")
+    graph.add_edge("synthesize", END)
+    return graph.compile()
+
+
+_compiled_graph = build_forge_graph()
+
+
+async def run_objective_workflow(req: ObjectiveExecutionRequest) -> ForgeGraphState:
+    initial: ForgeGraphState = {"request": req.model_dump()}
+    return await _compiled_graph.ainvoke(initial)
+
+
+async def resume_objective_workflow(execution_id: str) -> ForgeGraphState:
+    saved = get_checkpoint_store().load(execution_id)
+    if not saved:
+        raise ValueError(f"No checkpoint found for executionId '{execution_id}'")
+    return await _compiled_graph.ainvoke(saved)  # type: ignore[arg-type]

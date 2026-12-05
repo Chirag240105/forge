@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.internal/schemas/evidence-reference.v1.json",
+  "title": "EvidenceReference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "documentId",
+    "documentVersionId",
+    "sourceType",
+    "excerpt"
+  ],
+  "properties": {
+    "documentId": { "type": "string", "minLength": 1 },
+    "documentVersionId": { "type": "string", "minLength": 1 },
+    "page": { "type": ["integer", "null"], "minimum": 1 },
+    "section": { "type": ["string", "null"] },
+    "table": { "type": ["string", "null"] },
+    "row": { "type": ["integer", "null"], "minimum": 0 },
+    "span": { "type": ["string", "null"] },
+    "excerpt": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "sourceType": {
+      "type": "string",
+      "enum": ["DIRECT", "DERIVED", "EXTERNAL", "USER_PROVIDED"]
+    },
+    "extractionProvenance": { "type": ["string", "null"] },
+    "checksum": { "type": ["string", "null"] }
+  }
+}

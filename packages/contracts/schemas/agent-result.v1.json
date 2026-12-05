@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.internal/schemas/agent-result.v1.json",
+  "title": "AgentResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "objectiveId",
+    "projectId",
+    "packageId",
+    "agentId",
+    "agentVersion",
+    "status",
+    "summary",
+    "findings",
+    "warnings",
+    "unknowns",
+    "requiresHumanReview",
+    "executionMetadata"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "taskId": { "type": "string", "minLength": 1 },
+    "objectiveId": { "type": "string", "minLength": 1 },
+    "projectId": { "type": "string", "minLength": 1 },
+    "packageId": { "type": "string", "minLength": 1 },
+    "agentId": {
+      "type": "string",
+      "enum": [
+        "DOCUMENT_INTELLIGENCE",
+        "BID_ANALYSIS",
+        "SPECIFICATION_COMPLIANCE",
+        "VENDOR_INTELLIGENCE",
+        "DELIVERY_RISK",
+        "PRODUCT_DISCOVERY"
+      ]
+    },
+    "agentVersion": { "type": "string", "minLength": 1 },
+    "status": {
+      "type": "string",
+      "enum": ["SUCCEEDED", "PARTIAL", "NEEDS_INPUT", "FAILED"]
+    },
+    "summary": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "finding.v1.json" }
+    },
+    "structuredData": { "type": "object" },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "requiresHumanReview": { "type": "boolean" },
+    "executionMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "promptVersion",
+        "durationMs",
+        "inputTokens",
+        "outputTokens",
+        "estimatedCostUsd"
+      ],
+      "properties": {
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "promptVersion": { "type": "string" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "inputTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 },
+        "estimatedCostUsd": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+# Local development only. Ports are bound to this machine because there is no auth.
+services:
+  mongodb:
+    image: mongo:8
+    # A single-node replica set is needed for multi-document transactions.
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      # Initiates the replica set on first run, then reports its status.
+      test: >
+        mongosh --quiet --eval "try { rs.status().ok } catch (e) {
+        rs.initiate({_id:'rs0', members:[{_id:0, host:'localhost:27017'}]}).ok }"
+      interval: 10s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:4.48
+    command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0"]
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["s3-data:/data"]
+
+volumes:
+  mongo-data:
+  s3-data:

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.internal/schemas/objective-execution-request.v1.json",
+  "title": "ObjectiveExecutionRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "correlationId",
+    "organizationId",
+    "projectId",
+    "packageId",
+    "objectiveId",
+    "executionId",
+    "rawRequest",
+    "authorizedDocuments"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "organizationId": { "type": "string", "minLength": 1 },
+    "projectId": { "type": "string", "minLength": 1 },
+    "packageId": { "type": "string", "minLength": 1 },
+    "objectiveId": { "type": "string", "minLength": 1 },
+    "executionId": { "type": "string", "minLength": 1 },
+    "rawRequest": { "type": "string", "minLength": 5 },
+    "constraints": { "type": "object" },
+    "packageContext": { "type": "object" },
+    "authorizedDocuments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["documentId", "documentVersionId", "name", "documentType"],
+        "properties": {
+          "documentId": { "type": "string" },
+          "documentVersionId": { "type": "string" },
+          "name": { "type": "string" },
+          "documentType": { "type": "string" },
+          "vendorId": { "type": ["string", "null"] },
+          "extractedText": { "type": ["string", "null"] },
+          "pages": { "type": "array" }
+        }
+      }
+    },
+    "bids": { "type": "array" }
+  }
+}
