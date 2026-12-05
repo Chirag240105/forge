@@ -49,6 +49,24 @@ The web UI and PDF report show names in place of these IDs. The MCP server adds 
 6. Document text is treated as untrusted. Likely prompt injection raises a run warning.
 7. **AI proposes, the API validates, humans approve.** The MCP approval tool refuses without `confirmedByHuman: true`.
 
+## Unseen equipment
+
+The sample project is switchgear. To check that nothing depends on it, this runs the same compliance step on centrifugal chillers, which the code has no rules for:
+
+```bash
+cd apps/ai && PYTHONPATH=. .venv/bin/python ../../samples/chiller-check/run.py
+```
+
+It needs `LLM_PROVIDER=gemini`. In our runs the sound bid passed all six requirements. The weak bid failed on capacity (1.7 MW against 1,750 kW) and on performance, its missing and mismatched items went to a person, and the instruction planted in it was reported as possible prompt injection.
+
+## Security
+
+- Every record is scoped to an organisation, and each request rechecks the user's active membership.
+- Role checks guard sensitive actions such as approvals. Passwords are hashed with argon2, sessions are signed tokens.
+- Uploads are checked against their file signature and their SHA-256 is recorded. Files are private and reached through links that expire after 5 minutes by default.
+- The AI service accepts only calls carrying the internal service token.
+- The API only ever appends to the audit log.
+
 ## Models, cost and time
 
 | | |
