@@ -114,8 +114,10 @@ def _judge(
         if missing:
             return (
                 AssessmentType.UNKNOWN, SeverityType.MEDIUM,
-                f"{claim[:-1]}, but the offer does not state {', '.join(missing)} "
-                "from the same specification line.",
+                (
+                    f"{claim[:-1]}, but the offer does not state {', '.join(missing)} "
+                    "from the same specification line."
+                ),
                 0.4, [INCOMPLETE],
             )
         return AssessmentType.COMPLIANT, SeverityType.INFO, claim, confidence, []
