@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { downloadReport, get, post } from "../api/client";
+import { downloadJson, downloadReport, get, post } from "../api/client";
 import type { Approval, Bid, Execution, Finding, ForgeDocument, Items, Objective, Report, Vendor } from "../api/types";
 import { AssessmentChip, Button, Card, Chip, Confidence, Empty, ErrorNote, Loading, PageTitle, SeverityChip, assessmentTone } from "../components/ui";
 import { findingVendor, money, readable, severityRank, sourceNote, vendorName, when, words } from "../lib";
@@ -53,11 +53,62 @@ export function RunPage() {
         </Card>
       )}
 
+      {done && <RunNotes objective={o} vendors={vendorList} />}
       {done && execution.data && <Plan execution={execution.data} />}
       {done && !!bids.data?.items.length && <Leveling bids={bids.data.items} vendors={vendorList} findings={list} />}
-      {done && findings.data && <Findings findings={list} vendors={vendorList} documents={documents.data?.items ?? []} />}
+      {done && findings.data && (
+        <Findings
+          findings={list}
+          vendors={vendorList}
+          documents={documents.data?.items ?? []}
+          onDownload={() =>
+            // Exactly what the API returned, plus the names needed to resolve the ids.
+            downloadJson(`forge-run-${o._id}.json`, {
+              objective: o,
+              agentRuns: execution.data?.agentRuns ?? [],
+              findings: findings.data.items,
+              documents: documents.data?.items.map(({ _id, name, documentType, vendorId }) => ({ _id, name, documentType, vendorId })) ?? [],
+              vendors: vendorList.map(({ _id, name }) => ({ _id, name })),
+            })
+          }
+        />
+      )}
       {done && o.status !== "FAILED" && o.status !== "CANCELLED" && <Decision objectiveId={objectiveId} />}
     </div>
+  );
+}
+
+/** Warnings and open questions the run reported. Without these a fallback or a suspect file is invisible. */
+function RunNotes({ objective, vendors }: { objective: Objective; vendors: Vendor[] }) {
+  const { synthesis, verificationSummary: checked } = objective;
+  if (!synthesis) return null;
+  const warnings = synthesis.warnings ?? [];
+  const unknowns = synthesis.unknowns ?? [];
+  const conflicts = synthesis.conflicts?.length ?? 0;
+  return (
+    <section aria-labelledby="notes">
+      <h2 id="notes" className="mb-1 text-lg font-bold">Run notes</h2>
+      {checked && (
+        <p className="num mb-3 text-sm text-muted">
+          Verifier: {checked.verifiedCount} verified · {checked.rejectedCount} rejected · {conflicts} conflicts
+        </p>
+      )}
+      <Card className="space-y-3 text-sm">
+        {warnings.length ? (
+          <ul className="space-y-2">
+            {warnings.map((w) => <li key={w} className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900">Warning: {readable(w, vendors)}</li>)}
+          </ul>
+        ) : (
+          <p className="text-muted">No warnings were reported.</p>
+        )}
+        {!!unknowns.length && (
+          <details>
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold text-accent">Open questions ({unknowns.length})</summary>
+            <ul className="list-disc space-y-1 pl-5">{unknowns.map((u) => <li key={u}>{readable(u, vendors)}</li>)}</ul>
+          </details>
+        )}
+      </Card>
+    </section>
   );
 }
 
@@ -162,10 +213,10 @@ function Leveling({ bids, vendors, findings }: { bids: Bid[]; vendors: Vendor[];
       <h2 id="leveling" className="mb-1 text-lg font-bold">Bid leveling</h2>
       <p className="mb-3 text-sm text-muted">Ordered by base price. Excluded scope is not priced, so the lowest base price may not be the lowest cost.</p>
       <div className="overflow-x-auto rounded-xl border border-line bg-white">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+        <table className="w-full min-w-[40rem] text-left text-sm [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:bg-white">
           <thead>
             <tr>
-              <th scope="col" className="w-44 px-4 py-3"><span className="sr-only">Check</span></th>
+              <th scope="col" className="w-28 px-4 py-3 sm:w-44"><span className="sr-only">Check</span></th>
               {sorted.map((b) => (
                 <th key={b._id} scope="col" className="px-4 py-3 font-bold">{vendorName(vendors.find((v) => v._id === b.vendorId)?.name ?? "Vendor")}</th>
               ))}
@@ -224,7 +275,7 @@ function Leveling({ bids, vendors, findings }: { bids: Bid[]; vendors: Vendor[];
   );
 }
 
-function Findings({ findings, vendors, documents }: { findings: Finding[]; vendors: Vendor[]; documents: ForgeDocument[] }) {
+function Findings({ findings, vendors, documents, onDownload }: { findings: Finding[]; vendors: Vendor[]; documents: ForgeDocument[]; onDownload: () => void }) {
   const [onlyReview, setOnlyReview] = useState(false);
   const review = findings.filter((f) => f.requiresHumanReview).length;
   const shown = onlyReview ? findings.filter((f) => f.requiresHumanReview) : findings;
@@ -239,9 +290,12 @@ function Findings({ findings, vendors, documents }: { findings: Finding[]; vendo
         <h2 id="findings" className="text-lg font-bold">
           Findings <span className="num text-sm font-normal text-muted">{findings.length} total, {review} need human review</span>
         </h2>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} /> Only items that need review
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} /> Only items that need review
+          </label>
+          <Button variant="ghost" onClick={onDownload}>Download JSON</Button>
+        </div>
       </div>
       <ErrorNote error={open.error} />
       {!shown.length && <Empty>No findings to show.</Empty>}

@@ -3,7 +3,12 @@ export interface Package { _id: string; projectId: string; name: string; scope: 
 export interface Vendor { _id: string; name: string; certifications: string[]; qualificationStatus: string }
 export interface ForgeDocument { _id: string; name: string; documentType: string; packageId?: string | null; vendorId?: string | null; currentVersionId?: string | null; createdAt: string }
 export interface Bid { _id: string; vendorId: string; currency: string; quotedTotal: string; paymentTerms?: string; validityDays?: number; leadTimeWeeks?: number; exclusions: string[]; assumptions: string[] }
-export interface Objective { _id: string; projectId: string; packageId: string; title: string; rawRequest: string; status: string; createdAt: string }
+export interface Objective {
+  _id: string; projectId: string; packageId: string; title: string; rawRequest: string; status: string; createdAt: string;
+  synthesis?: { warnings?: string[]; unknowns?: string[]; conflicts?: unknown[] };
+  verificationSummary?: { verifiedCount: number; rejectedCount: number; needsHumanReviewCount: number };
+}
+export interface DocumentVersion { _id: string; version: number; processingStatus: string; errorMessage?: string | null; sizeBytes: number }
 export interface Task { _id: string; taskKey: string; agentType: string; description: string; dependsOn: string[] }
 export interface AgentRun { _id: string; taskId: string; agentId: string; status: string; modelProvider: string; modelName: string; durationMs: number; usage: { inputTokens: number; outputTokens: number; estimatedCostUsd: number } }
 export interface Execution { objectiveId: string; status: string; tasks: Task[]; agentRuns: AgentRun[] }

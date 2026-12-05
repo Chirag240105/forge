@@ -18,7 +18,10 @@ test("signed out visitors land on sign in", async ({ page }) => {
 test("a finding shows its confidence, review flag and source", async ({ page }) => {
   await mockApi(page, {
     "/auth/me": { displayName: "Test", role: "ORG_ADMIN" },
-    "/objectives/o1": { _id: "o1", projectId: "p1", packageId: "k1", title: "Level the bids", rawRequest: "Compare", status: "AWAITING_HUMAN_REVIEW" },
+    "/objectives/o1": { _id: "o1", projectId: "p1", packageId: "k1", title: "Level the bids", rawRequest: "Compare", status: "AWAITING_HUMAN_REVIEW",
+      synthesis: { warnings: ["Possible prompt-injection text in 'bid.pdf'. Check these results by hand."], unknowns: [] },
+      verificationSummary: { verifiedCount: 1, rejectedCount: 0, needsHumanReviewCount: 1 },
+    },
     "/objectives/o1/execution": { tasks: [], agentRuns: [] },
     "/objectives/o1/findings": {
       items: [{
@@ -37,8 +40,12 @@ test("a finding shows its confidence, review flag and source", async ({ page }) 
   await page.goto("/runs/o1");
 
   await expect(page.getByText("95% confidence")).toBeVisible();
+  await expect(page.getByText("Warning: Possible prompt-injection text")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON" }).click();
+  expect((await download).suggestedFilename()).toBe("forge-run-o1.json");
   await expect(page.getByText("Needs human review", { exact: true })).toBeVisible();
   await page.getByText("Sources (1)").click();
-  await expect(page.getByText("bid.pdf")).toBeVisible();
+  await expect(page.locator("#f-f1").getByText("bid.pdf")).toBeVisible();
   await expect(page.getByText("Short-circuit withstand: 50 kA")).toBeVisible();
 });

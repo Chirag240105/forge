@@ -145,11 +145,22 @@ function createServer(): McpServer {
   server.registerTool(
     "get_findings",
     {
-      description: "Get findings with confidence, human review flags and document sources.",
+      description:
+        "Get findings with confidence, human review flags and document sources, plus the warnings and open " +
+        "questions the run reported. Read the warnings before relying on any finding.",
       inputSchema: z.object({ objectiveId: id }),
       annotations: read,
     },
-    async ({ objectiveId }) => result({ items: await findingsWithSources(objectiveId) }),
+    async ({ objectiveId }) => {
+      const [items, run] = await Promise.all([findingsWithSources(objectiveId), api("GET", `/objectives/${objectiveId}`)]);
+      return result({
+        items,
+        warnings: run.synthesis?.warnings ?? null, // null means this run did not record them
+        openQuestions: run.synthesis?.unknowns ?? null,
+        verificationSummary: run.verificationSummary ?? null,
+        totalUsage: run.totalUsage ?? null,
+      });
+    },
   );
 
   server.registerTool(

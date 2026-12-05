@@ -43,13 +43,20 @@ export const post = <T>(path: string, body?: unknown): Promise<T> =>
     body: body === undefined ? undefined : JSON.stringify(body),
   }).then((r) => r.json() as Promise<T>);
 
+export const del = <T>(path: string): Promise<T> => request(path, { method: "DELETE" }).then((r) => r.json() as Promise<T>);
+
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export const downloadJson = (name: string, data: unknown) =>
+  saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), name);
+
 /** The PDF route needs the Bearer header, so a plain link cannot be used. */
 export async function downloadReport(reportId: string, version: number) {
-  const blob = await (await request(`/reports/${reportId}/pdf`)).blob();
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: `forge-report-v${version}.pdf` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  saveBlob(await (await request(`/reports/${reportId}/pdf`)).blob(), `forge-report-v${version}.pdf`);
 }
 
 const MIME: Record<string, string> = {
