@@ -199,6 +199,21 @@ def unstated(spec_line: str, offer_lines: list[str], covered: set) -> list[str]:
     return [text for key, text in quantities(spec_line).items() if key not in stated]
 
 
+def _reduce_list(item: Grounded) -> bool:
+    """
+    "480 V, 3 phase, 60 Hz" read as one value becomes 480 V, so that every way the model reads the
+    line ends in the same comparison. The other ratings are then checked by unstated().
+    """
+    text = unicodedata.normalize("NFKC", f"{item.value} {item.unit}".strip())
+    parts = _QUANTITY.findall(text)
+    if _number(item.value) is not None or len(parts) < 2 or len(quantities(text)) != len(parts):
+        return False
+    if re.sub(r"[\s,;]+", "", _QUANTITY.sub("", text)):  # other words, such as "or", change the meaning
+        return False
+    item.value, item.unit = parts[0]
+    return True
+
+
 def prompt_text(docs: list[AuthorizedDocumentInput]) -> tuple[str, bool]:
     """Page-marked text for the model, and whether anything had to be cut."""
     text = "\n\n".join(
@@ -240,6 +255,8 @@ async def extract_requirements(
             continue
         seen.add(name.lower())
         comparator = item.comparator if item.comparator in ("min", "max", "equal") else "text"
+        if _reduce_list(source) and comparator == "text":
+            comparator = "equal"
         requirements.append(Requirement(name, comparator, source))
     return requirements, discarded
 
@@ -267,6 +284,8 @@ async def extract_offers(
         for item in answer.offers:
             offer = ground(item, docs)
             if offer and 0 <= item.requirementId < len(requirements):
+                if requirements[item.requirementId].comparator != "text":
+                    _reduce_list(offer)
                 found.setdefault(item.requirementId, []).append(offer)
             else:
                 discarded[vendor_id] = discarded.get(vendor_id, 0) + 1
