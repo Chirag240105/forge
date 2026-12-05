@@ -485,6 +485,9 @@ export async function executeObjectiveById(
       {
         $set: {
           status: "AWAITING_HUMAN_REVIEW",
+          synthesis: aiResponse.synthesis,
+          verificationSummary: aiResponse.verificationSummary,
+          totalUsage: aiResponse.totalUsage,
           normalizedObjective: {
             goal: objective.rawRequest,
             constraints: Object.keys(objective.constraints),
