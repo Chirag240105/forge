@@ -21,23 +21,28 @@ const result = (data: object) => ({
   structuredContent: data as Record<string, unknown>,
 });
 
-const RECORD_SECTIONS = new Set(["Commercial Summary", "Delivery Schedule"]);
+const SOURCE_NOTES: Record<string, string> = {
+  USER_PROVIDED: "From the bid record entered in Forge, not quoted from the document.",
+  DERIVED: "Not found word for word in the document.",
+};
 
 /** Adds real document names to evidence references so a caller can cite them. */
 async function findingsWithSources(objectiveId: string) {
   const objective = await api("GET", `/objectives/${objectiveId}`);
-  const [findings, documents] = await Promise.all([
+  const [findings, documents, vendors] = await Promise.all([
     api("GET", `/objectives/${objectiveId}/findings`),
     api("GET", `/projects/${objective.projectId}/documents`),
+    api("GET", "/vendors"),
   ]);
   const names = new Map<string, string>(documents.items.map((d: any) => [d._id, d.name]));
   return findings.items.map((f: any) => ({
     ...f,
+    // Agents write vendor ids into the text; name the vendor without rewriting what they said.
+    vendorName: vendors.items.find((v: any) => f.subject.includes(v._id) || f.claim.includes(v._id))?.name ?? null,
     evidenceRefs: f.evidenceRefs.map((e: any) => ({
       ...e,
       documentName: names.get(e.documentId) ?? null,
-      // The bid and delivery agents write these excerpts from the bid record, not from the file text.
-      ...(RECORD_SECTIONS.has(e.section) && { note: "Summary of the bid record, not a quote from the document." }),
+      ...(SOURCE_NOTES[e.sourceType] && { note: SOURCE_NOTES[e.sourceType] }),
     })),
   }));
 }

@@ -98,7 +98,7 @@ class GeminiProvider(LLMProvider):
 
         usage = LLMUsage(
             provider=self.provider_name,
-            model=self.model_name,
+            model=str(data.get("modelVersion") or self.model_name),
             input_tokens=in_tok,
             output_tokens=out_tok,
             estimated_cost_usd=est_cost,

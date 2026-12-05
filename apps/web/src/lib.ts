@@ -24,5 +24,9 @@ export function readable(text: string, vendors: Vendor[]): string {
 export const findingVendor = (f: Finding, vendors: Vendor[]) =>
   vendors.find((v) => f.subject.includes(v._id) || f.claim.includes(v._id));
 
-/** The bid and delivery agents summarise the bid record; those excerpts are not quotes from the file. */
-export const isRecordSummary = (section?: string | null) => section === "Commercial Summary" || section === "Delivery Schedule";
+/** Only DIRECT excerpts are checked quotes. Everything else must say what it is. */
+export const sourceNote: Record<string, string> = {
+  USER_PROVIDED: "From the bid record entered in Forge, not quoted from the file:",
+  DERIVED: "Not found word for word in the document:",
+  EXTERNAL: "From an external source:",
+};

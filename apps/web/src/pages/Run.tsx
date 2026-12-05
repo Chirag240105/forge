@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { downloadReport, get, post } from "../api/client";
 import type { Approval, Bid, Execution, Finding, ForgeDocument, Items, Objective, Report, Vendor } from "../api/types";
 import { AssessmentChip, Button, Card, Chip, Confidence, Empty, ErrorNote, Loading, PageTitle, SeverityChip, assessmentTone } from "../components/ui";
-import { findingVendor, isRecordSummary, money, readable, severityRank, vendorName, when, words } from "../lib";
+import { findingVendor, money, readable, severityRank, sourceNote, vendorName, when, words } from "../lib";
 
 const FINISHED = ["AWAITING_HUMAN_REVIEW", "COMPLETED", "NEEDS_ATTENTION", "FAILED", "CANCELLED"];
 
@@ -256,6 +256,7 @@ function Findings({ findings, vendors, documents }: { findings: Finding[]; vendo
             </div>
             <p className="mt-2 font-semibold">{readable(f.subject, vendors)}</p>
             <p className="text-sm">{readable(f.claim, vendors)}</p>
+            {f.verificationStatus === "VERIFIED" && f.assessment !== "UNKNOWN" && <p className="mt-1 text-xs font-medium text-accent">Quote checked against the document</p>}
             {f.limitations.map((l) => <p key={l} className="mt-1 text-xs text-muted">Limitation: {l}</p>)}
             {f.evidenceRefs.length ? (
               <details className="mt-2">
@@ -266,11 +267,11 @@ function Findings({ findings, vendors, documents }: { findings: Finding[]; vendo
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-medium">
                           {documents.find((d) => d._id === e.documentId)?.name ?? "Document"}
-                          <span className="font-normal text-muted">{e.page ? ` · page ${e.page}` : ""}{e.section ? ` · ${e.section}` : ""}</span>
+                          <span className="font-normal text-muted">{e.page ? ` · page ${e.page}` : ""}{e.section && e.section !== `Page ${e.page}` ? ` · ${e.section}` : ""}</span>
                         </p>
                         <button type="button" className="min-h-11 text-sm font-semibold text-accent" onClick={() => open.mutate(e.documentId)}>Open file</button>
                       </div>
-                      {isRecordSummary(e.section) && <p className="text-xs text-muted">Summary of the bid record, not a quote from the file:</p>}
+                      {sourceNote[e.sourceType] && <p className="text-xs text-muted">{sourceNote[e.sourceType]}</p>}
                       <blockquote className="border-l-2 border-accent pl-3 text-muted">{readable(e.excerpt, vendors)}</blockquote>
                     </li>
                   ))}

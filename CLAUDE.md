@@ -19,8 +19,8 @@ Every entry must return structured output, be callable as an MCP server, cite so
 ## Run
 1. `scripts/install/setup-dev.sh` (once)
 2. `docker compose up -d`
-3. `cd apps/ai && .venv/bin/uvicorn app.main:app --port 8000`
-4. `npm --prefix apps/api run dev`
+3. `cd apps/ai && .venv/bin/uvicorn app.main:app --port 8000` (needs `LLM_PROVIDER=gemini` to use the model; tests use `mock`)
+4. `scripts/dev/with-env.sh npm --prefix apps/api run dev` (fills `AWS_*` from older `S3_*` names)
 5. `npm --prefix apps/web run dev`
 
 ## Verify before claiming done
