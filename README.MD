@@ -1,129 +1,207 @@
-# Forge — Autonomous Project Intelligence Platform for Construction Procurement
+# Forge: evidence-driven procurement intelligence for construction
 
-## 1. What Forge Is
-Forge is an autonomous, evidence-driven project intelligence platform for construction procurement. Users submit natural-language objectives (for example, evaluating 480V switchgear supplier bids against project specifications), and Forge coordinates bounded specialist agents, deterministic commercial/technical calculators, and evidence verification to produce an auditable recommendation for human review.
+[![CI](https://github.com/Chirag240105/forge/actions/workflows/ci.yml/badge.svg)](https://github.com/Chirag240105/forge/actions/workflows/ci.yml)
+[![Secret scan](https://github.com/Chirag240105/forge/actions/workflows/secret-scan.yml/badge.svg)](https://github.com/Chirag240105/forge/actions/workflows/secret-scan.yml)
 
-## 2. The Problem It Solves
-Construction procurement teams reconcile fragmented specifications, supplier bids, datasheets, schedules, and commercial exclusions. Manual leveling is slow, error-prone, and difficult to audit. Forge automates extraction, deterministic bid leveling, specification compliance checking, and risk identification while keeping all consequential decisions under human control.
+Kaya AI Grand Challenge, Track 03 (Vertical Agents).
 
-## 3. Core Features
-- **Multi-Tenant Organization & Project Isolation:** Strict `organizationId` and `projectId` scoping across MongoDB, S3, retrieval, and AI execution.
-- **Role-Based Access Control (RBAC):** `ORG_ADMIN`, `PROJECT_MANAGER`, `PROCUREMENT_MANAGER`, `ENGINEER`, `APPROVER`, and `VIEWER`.
-- **Private Versioned Document Lifecycle:** Short-lived S3 presigned URLs, SHA-256 checksums, binary file-signature validation (`file-type`), and immutable `documentVersions`.
-- **LangGraph Orchestration:** Bounded, dependency-aware task planning, parallel wave execution, failure isolation, and checkpointed resume support.
-- **6 Specialist Agents:** Document Intelligence, Bid Analysis (deterministic `Decimal` math), Specification Compliance (deterministic unit normalization), Vendor Intelligence, Delivery Risk, and Product Discovery.
-- **Evidence Verification & Synthesis:** Every material finding links to canonical `documentId` + `documentVersionId` + page/section/excerpt; positive claims without evidence are rejected or flagged for human review.
-- **Human Review & Immutable PDF Reports:** Explicit `approvals` workflow and `pdfkit`-generated versioned PDF reports.
+A procurement team gets a specification and several supplier bids. Forge compares them, quotes the source of what it finds, says how confident it is, and sends anything unsure or consequential to a person. Every run ends waiting for a human decision.
 
-## 4. High-Level Architecture
-`Client -> TypeScript Business API (Express 5) -> MongoDB Atlas + Private AWS S3 + Python AI Service (FastAPI + LangGraph)`
+![Bid leveling: three switchgear bids side by side](docs/images/bid-leveling.png)
 
-- **AI proposes and analyzes.**
-- **Business API validates and controls.**
-- **Humans approve consequential decisions.**
+![A finding with the quoted specification line and bid line](docs/images/finding-with-sources.png)
 
-## 5. Technology Stack
-| Layer | Technology |
-|---|---|
-| Business API | TypeScript (strict), Node.js 22, Express 5, Zod, Ajv, Pino, PDFKit |
-| AI Service | Python 3.11+, FastAPI, LangGraph, Pydantic v2, pypdf, python-docx, openpyxl |
-| Database | MongoDB (Mongoose-free native driver with explicit compound indexes) |
-| Object Storage | Private AWS S3 (`InMemoryStorageProvider` in automated tests) |
-| Contracts | JSON Schema (Draft 2020-12) in `packages/contracts/schemas/` |
+## What you get from a run
 
-## 6. Repository Structure
-```text
-forge/
-├── apps/
-│   ├── api/                 # TypeScript Business API
-│   └── ai/                  # Python FastAPI + LangGraph AI Service
-├── packages/
-│   └── contracts/           # Canonical JSON Schemas & examples
-├── docs/
-│   ├── adr/                 # Architecture Decision Records (ADR-001..008)
-│   ├── PRD.md, ARCHITECTURE.md, DATABASE.md, AGENT_SPECIFICATIONS.md, ...
-├── docker-compose.yml       # Local MongoDB replica set
-└── .env.example
+- **Bid leveling:** base price, exclusions, lead time and terms side by side.
+- **Specification compliance:** each requirement against each vendor, as compliant, non compliant or unknown.
+- **Delivery risk** against the required on site date, and **vendor certificate** gaps.
+- **Sources, confidence and a human review flag** on every finding, plus run warnings and open questions.
+- **Structured output:** JSON from the API, the web UI's "Download JSON" button and the MCP server. A versioned PDF report that states the approval status.
+
+One finding from a real run on the sample data, with IDs shortened:
+
+```json
+{
+  "category": "TECHNICAL_COMPLIANCE",
+  "claim": "Vendor 6b14…77d4: Short-circuit withstand offered 50 kA vs required >= 65 kA.",
+  "assessment": "NON_COMPLIANT",
+  "severity": "HIGH",
+  "confidence": 0.9,
+  "verificationStatus": "VERIFIED",
+  "requiresHumanReview": true,
+  "evidenceRefs": [
+    { "documentId": "6b14…77d5", "page": 1, "excerpt": "Short-circuit withstand: 65 kA minimum", "sourceType": "DIRECT" },
+    { "documentId": "6b14…77e5", "page": 1, "excerpt": "Short-circuit withstand: 50 kA", "sourceType": "DIRECT" }
+  ]
+}
 ```
 
-## 7. Backend Responsibilities (`apps/api`)
-Authentication (`argon2` + `jose` JWT), RBAC, organizations, memberships, projects, procurement packages, vendors, bids & line items (`Decimal.js`), S3 presigned upload/download authorization, objective lifecycle & durable `jobQueue` dispatch, findings, approvals, PDF report generation, and append-only `auditLogs`.
+The web UI and PDF report show names in place of these IDs. The MCP server adds `vendorName` and `documentName` beside them.
 
-## 8. AI Service Responsibilities (`apps/ai`)
-Internal service-authenticated FastAPI endpoints for document parsing, bounded LangGraph planning & execution, specialist agents, evidence verification, synthesis, token/cost budget enforcement, and checkpoint persistence.
+## How it avoids making things up
 
-## 9. Database Architecture & 10. Collections
-MongoDB owns canonical business metadata across: `organizations`, `users`, `memberships`, `projects`, `procurementPackages`, `vendors`, `bids`, `bidLineItems`, `documents`, `documentVersions`, `extractedArtifacts`, `objectives`, `tasks`, `agentRuns`, `findings`, `evidenceReferences`, `approvals`, `reports`, `auditLogs`, and `jobQueue`. See [docs/DATABASE.md](docs/DATABASE.md).
+1. The model only **reads and quotes**. It does not decide compliance.
+2. Code checks that every quote is in the document and that the value is inside the quote. Anything else is discarded and listed as an open question.
+3. **Comparisons are done in code**, with unit conversion (1.7 MW is checked against 1,750 kW).
+4. A pass is withheld when the specification line asks for more than the offer states, for example "480 V, 3 phase, 60 Hz" answered with "480 V".
+5. A separate verifier rechecks quotes. A finding is `VERIFIED` only with a quote from a document.
+6. Document text is treated as untrusted. Likely prompt injection raises a run warning.
+7. **AI proposes, the API validates, humans approve.** The MCP approval tool refuses without `confirmedByHuman: true`.
 
-## 11. Data Flow
-1. Client uploads specification and bid PDFs via short-lived S3 presigned PUT URLs.
-2. Business API verifies file signatures & SHA-256, then calls AI `/internal/v1/document-processing`.
-3. Client submits an objective (`POST /v1/objectives`) with an `idempotencyKey`.
-4. Business API loads strictly scoped project context and dispatches to AI `/internal/v1/objective-executions`.
-5. LangGraph runs relevant agents, verifies evidence, and returns contract-validated results.
-6. Objective transitions to `AWAITING_HUMAN_REVIEW` with a `PENDING` approval record.
-7. Approver records decision (`POST /v1/approvals/:id/decision`) and exports a versioned PDF report.
+## Models, cost and time
 
-## 12. Agent Architecture & 13. LangGraph Workflow
-`validate_request -> interpret_objective -> create_plan -> execute_agents -> verify_evidence -> synthesize`
-Agents communicate exclusively via validated `AgentResult` JSON Schema envelopes. See [docs/AGENTS.md](docs/AGENTS.md).
+| | |
+|---|---|
+| Model | Google Gemini. We request `gemini-2.5-flash`; the API reports it served `gemini-3.5-flash-lite`. Every run records the reported name. |
+| Used by | Specification compliance only. The other agents are plain code and use no tokens. |
+| Tokens per sample run | about 3,000 input and 900 to 1,200 output |
+| Cost per sample run | about USD 0.003 to 0.004 at list price (USD 0.30 input and 2.50 output per million tokens) |
+| Model time | 2.5 to 8 seconds in our runs |
 
-## 14. Document-Processing Lifecycle & 15. Evidence Verification
-Uploaded files are never trusted by extension alone (`validateFileSignature`). Extracted text is treated as untrusted data with prompt-injection screening. The verifier (`apps/ai/app/verification/verifier.py`) checks that every cited `documentId`/`documentVersionId` belongs to the authorized project and flags ungrounded claims.
+The cost shown inside the app is computed with lower fixed rates and understates the list price about threefold. Google's bill is authoritative.
 
-## 16. Authentication & Authorization
-JWT Bearer tokens (`HS256`) are verified on every request, followed by a live MongoDB `memberships` lookup. Internal AI endpoints require `x-internal-token` matching `INTERNAL_SERVICE_SECRET`. See [docs/SECURITY.md](docs/SECURITY.md).
+With `LLM_PROVIDER=gemini`, specification and bid text is sent to Google's API. With `LLM_PROVIDER=mock` nothing leaves your machine, but only three built-in electrical rules run.
 
-## 17. Environment Variables
-See [.env.example](.env.example) for all configuration keys, defaults, and required values.
+## Architecture
 
-## 18. Local Setup & 19. Docker Setup
-1. Copy `.env.example` to `.env`.
-2. Start local MongoDB: `docker compose up -d`.
-3. Configure AWS access and create the private bucket as described below. The API uses actual AWS S3 in local development.
-4. Install & run Business API:
-   ```bash
-   cd apps/api && npm install && npm run dev
-   ```
-5. Install & run Python AI Service:
-   ```bash
-   cd apps/ai && python -m venv .venv && .venv/Scripts/activate && pip install -e ".[dev]"
-   uvicorn app.main:app --reload --port 8000
-   ```
+```mermaid
+flowchart LR
+  UI[Web UI] --> API[Business API]
+  Agent[Another agent] -- MCP --> MCP[MCP server] --> API
+  API --> DB[(MongoDB)]
+  API --> S3[(Private S3)]
+  API --> AI[AI service: LangGraph agents]
+  AI --> Gemini[Gemini]
+```
 
-## 20. Database Setup & 21. AWS S3 Setup
-- `apps/api/src/server.ts` runs `ensureDatabaseIndexes(db)` idempotently on startup.
-- Create an AWS account and a private S3 bucket in the region configured by `AWS_REGION` (default `ap-south-1`); set its name in `AWS_S3_BUCKET`. Forge does not create AWS resources automatically.
-- Keep all S3 Block Public Access settings enabled, enable default server-side encryption, and enable bucket versioning if recovery is required.
-- Grant the API identity least-privilege `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` access on `arn:aws:s3:::<bucket>/*`; restrict bucket administration to operators. Production should use an IAM role or workload identity, never long-lived keys.
-- Configure bucket CORS for exact web app origins, allow `PUT` and the required signed headers, and expose only headers the client needs. Browser uploads must send the same content type used to request the URL.
-- Add a lifecycle rule to abort incomplete multipart uploads (for example, after 7 days), plus access logging/CloudTrail data events and monitoring appropriate to your retention requirements.
-- Local credentials use the AWS SDK default credential provider chain. For IAM Identity Center, run `aws configure sso`, then `aws sso login --profile <profile>` and set `AWS_PROFILE=<profile>`. For a standard profile, run `aws configure` and optionally set `AWS_PROFILE`. Explicit environment credentials are supported by the SDK chain but are optional; never commit them. Keep `.env` out of Git.
-- Short-lived links are used. MongoDB stores metadata, checksums, and S3 object keys; document bytes remain in S3. Upload completion checks size, content type, file signature, and SHA-256 before processing.
+| Path | What | Port |
+|---|---|---|
+| `apps/api` | Express 5 + TypeScript business API: auth, roles, documents, bids, approvals, reports, audit log | 4000 |
+| `apps/ai` | FastAPI + LangGraph: planning, specialist agents, evidence verification | 8000 |
+| `apps/web` | React + Vite web UI | 3000 |
+| `apps/mcp` | MCP server over the business API | stdio |
+| `packages/contracts` | JSON Schemas shared by the services | |
 
-## 22. AI Provider Configuration
-Set `LLM_PROVIDER=mock` for offline/deterministic tests, or `LLM_PROVIDER=gemini` with `LLM_MODEL=gemini-2.5-flash`, `LLM_API_KEY`, and `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta`. See [docs/adr/ADR-002-llm-provider-abstraction.md](docs/adr/ADR-002-llm-provider-abstraction.md).
+More detail: [architecture](docs/ARCHITECTURE.md), [agents](docs/AGENT_SPECIFICATIONS.md), [API](docs/API.md), [database](docs/DATABASE.md), [security](docs/SECURITY.md), [decisions](docs/adr/).
 
-## 23. Running Tests
-- **TypeScript API (Vitest + MongoDB Memory Server):** `cd apps/api && npm test && npm run typecheck`
-- **Python AI Service (Pytest):** `cd apps/ai && .venv/Scripts/python.exe -m pytest -v`
+## Run it
 
-## 24. API Documentation & 25. Example API Requests
-OpenAPI 3.1 manifest is served at `GET /v1/openapi.json`. See [docs/API.md](docs/API.md) for endpoint details and curl examples.
+You need Node 22 or newer, Python 3.11 or newer, Docker, a private AWS S3 bucket ([setup below](#aws-s3-setup)) and, for the model step, a Gemini API key. The commands are for Linux and macOS.
 
-## 26. Deployment Guidance & 27. Cost Considerations
-Designed for a ~USD 100 initial budget: single TypeScript API container + single Python AI container + MongoDB Atlas + private S3. Qdrant, Redis, and Kubernetes are intentionally deferred behind interfaces (see `docs/adr/`).
+**1. Configure.** Do this first, because setup links `.env` into the services.
 
-## 28. Known Limitations
-- Scanned/image-only PDFs are flagged `OCR_REQUIRED` until an external OCR provider is enabled.
-- `ProductDiscoveryAgent` does not query live external manufacturer catalogs in MVP.
-- MongoDB `jobQueue` is suitable for MVP throughput; swap for SQS/BullMQ at higher scale.
+```bash
+cp .env.example .env
+```
 
-## 29. Roadmap
-1. Enable OCR provider for scanned engineering drawings.
-2. Benchmark Qdrant hybrid retrieval against keyword retrieval on gold dataset.
-3. Add Next.js web workspace (`apps/web`).
+In `.env` set:
 
-## 30. Troubleshooting
-- **MongoDB replica set connection error:** Ensure `docker compose up -d` completed the `rs.initiate()` healthcheck.
-- **401 on AI service:** Verify `INTERNAL_SERVICE_SECRET` matches in both `apps/api` and `apps/ai`.
+| Key | Value |
+|---|---|
+| `AWS_REGION`, `AWS_S3_BUCKET` | your bucket |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | add these, or use an AWS profile |
+| `LLM_PROVIDER` | `gemini` (the example file says `mock`) |
+| `LLM_API_KEY` | your Gemini key |
+
+**2. Install and start the database.**
+
+```bash
+scripts/install/setup-dev.sh --no-plugins
+docker compose up -d
+```
+
+**3. Start the three services**, each in its own terminal, from the repository root.
+
+```bash
+(cd apps/ai && .venv/bin/uvicorn app.main:app --port 8000)
+```
+```bash
+scripts/dev/with-env.sh npm --prefix apps/api run dev
+```
+```bash
+npm --prefix apps/web run dev
+```
+
+**4. Load the sample project.**
+
+```bash
+node scripts/dev/seed-demo.mjs
+```
+
+It creates an organisation, a project, three bids and one run, then prints a sign in for http://localhost:3000.
+
+## Use it from another agent (MCP)
+
+Export the sign in printed above, then start your MCP client in the repository root. Claude Code reads the committed [.mcp.json](.mcp.json).
+
+```bash
+export FORGE_EMAIL=... FORGE_PASSWORD=...
+```
+
+| Tool | Changes data | What it does |
+|---|---|---|
+| `list_projects`, `list_packages`, `list_bids` | no | Find the work |
+| `upload_document` | yes | Upload and extract a local file |
+| `run_objective` | yes | Run the specialists; returns findings, sources, confidence and an `approvalId` |
+| `get_execution_status` | no | Agent runs, models, tokens, cost, time |
+| `get_findings` | no | Findings with sources, run warnings and open questions |
+| `list_pending_approvals` | no | What waits for a human |
+| `decide_approval` | yes, irreversible | Requires `confirmedByHuman: true` |
+| `generate_report` | yes | Versioned PDF report |
+
+Configuration for other clients: [apps/mcp/README.md](apps/mcp/README.md).
+
+## Sample data
+
+Everything in [samples/](samples/) is **synthetic**: no real companies, clients or quotes. The three bids carry planted problems (excluded scope, a late delivery date, a 50 kA rating against 65 kA, missing payment terms, unstated phase and frequency) so there is something to find. See [samples/README.md](samples/README.md).
+
+## Tests and CI
+
+```bash
+npm --prefix apps/api run typecheck && npm --prefix apps/api test
+(cd apps/ai && LLM_PROVIDER=mock .venv/bin/python -m pytest)
+npm --prefix apps/web run build && npm --prefix apps/web run test:e2e
+npm --prefix apps/mcp run build
+```
+
+GitHub Actions runs these on every pull request, validates the shared schemas and scans the history for secrets. CI has no AWS or model keys. The AI tests include a model that returns invented quotes and values, to check they are rejected.
+
+`npm --prefix apps/web run record` drives the whole journey in a real browser against your running stack.
+
+## Known limits
+
+- Running the app needs a real S3 bucket. Only the tests use in memory storage.
+- Bid price, line items, lead time, exclusions and terms are **typed into the bid form**, not read from the bid PDF. Findings about them cite that entry and have no page number.
+- Results can differ slightly between runs. For example, the model may check voltage, phase and frequency as one requirement or as three.
+- At most 20 requirements are read from a specification, and long documents are cut at 24,000 characters (reported as an open question).
+- Scanned, image only PDFs are flagged `OCR_REQUIRED`; no OCR provider is enabled.
+- Evaluation weights and vendor certification fields are stored but not scored.
+- The one line recommendation in the run summary is fixed text, not analysis. The decision belongs to the approver.
+- Results appear when a run finishes; there is no live progress.
+- Product discovery does not query manufacturer catalogs.
+- The job queue lives in MongoDB, which suits this scale only.
+
+## AWS S3 setup
+
+Forge does not create AWS resources.
+
+- Create a private bucket with Block Public Access on and default encryption on.
+- Give the API identity only `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*`. In production use a role, not long lived keys.
+- Set bucket CORS so the browser can upload:
+
+```json
+[{ "AllowedOrigins": ["http://localhost:3000"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"] }]
+```
+
+- Optional: a lifecycle rule that aborts incomplete multipart uploads, and a budget alert on the account.
+
+Files stay in S3 and are reached through short lived links. MongoDB holds metadata and checksums.
+
+## Troubleshooting
+
+- **MongoDB replica set error:** wait until `docker compose ps` shows MongoDB healthy.
+- **401 from the AI service:** `INTERNAL_SERVICE_SECRET` must match for the API and AI service. Both read the root `.env`.
+- **Uploads fail in the browser:** check the bucket CORS rule and that the web UI runs on port 3000.
+- **"Request failed (429)":** the API allows 200 requests a minute by default (`RATE_LIMIT_MAX`).
+- **Warning that model reading was not used:** check `LLM_PROVIDER`, `LLM_API_KEY` and your Gemini quota.
