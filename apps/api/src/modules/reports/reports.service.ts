@@ -5,11 +5,13 @@ import { getDb } from "../../database/connection.js";
 import type {
   ApprovalDoc,
   BidDoc,
+  DocumentDoc,
   FindingDoc,
   ObjectiveDoc,
   ProcurementPackageDoc,
   ProjectDoc,
   ReportDoc,
+  VendorDoc,
 } from "../../database/models/documents.js";
 import { BadRequestError, NotFoundError } from "../../common/errors/app-error.js";
 import { assertProjectAccess } from "../../common/middleware/auth.js";
@@ -26,7 +28,12 @@ function renderPdfBuffer(payload: {
   approvalStatus: string;
   bids: BidDoc[];
   findings: FindingDoc[];
+  names: Map<string, string>;
 }): Promise<Buffer> {
+  // Agents write database ids into their text. A reader needs the vendor or file name.
+  // A bid id has no name of its own; the vendor is already on the same line.
+  const named = (text: string) =>
+    text.replace(/Bid [0-9a-f]{24}/g, "Bid").replace(/\b[0-9a-f]{24}\b/g, (id) => payload.names.get(id) ?? id);
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50 });
     const chunks: Buffer[] = [];
@@ -55,7 +62,7 @@ function renderPdfBuffer(payload: {
         doc
           .fontSize(10)
           .text(
-            `- Vendor ${bid.vendorId.toHexString()}: ${bid.currency} ${bid.quotedTotal} | Lead Time: ${bid.leadTimeWeeks ?? "Not stated"} weeks | Exclusions: ${bid.exclusions.join(", ") || "None stated"}`,
+            `- ${payload.names.get(bid.vendorId.toHexString()) ?? `Vendor ${bid.vendorId.toHexString()}`}: ${bid.currency} ${bid.quotedTotal} | Lead Time: ${bid.leadTimeWeeks ?? "Not stated"} weeks | Exclusions: ${bid.exclusions.join(", ") || "None stated"}`,
           );
       }
     }
@@ -65,7 +72,7 @@ function renderPdfBuffer(payload: {
     for (const f of payload.findings) {
       doc
         .fontSize(10)
-        .text(`[${f.assessment}] (${f.severity}) ${f.subject}: ${f.claim}`);
+        .text(named(`[${f.assessment}] (${f.severity}) ${f.subject}: ${f.claim}`));
       doc
         .fontSize(9)
         .text(
@@ -75,7 +82,7 @@ function renderPdfBuffer(payload: {
         doc
           .fontSize(8)
           .text(
-            `   -> Doc ${ev.documentId.toHexString()} (p.${ev.page ?? "?"}, ${ev.section ?? "N/A"}): "${ev.excerpt.slice(0, 140)}"`,
+            `   -> ${named(ev.documentId.toHexString())} (p.${ev.page ?? "?"}, ${ev.section ?? "N/A"}): "${named(ev.excerpt).slice(0, 140)}"`,
           );
       }
       doc.moveDown(0.3);
@@ -115,7 +122,7 @@ export async function generateObjectiveReport(
   }
   assertProjectAccess(principal, objective.projectId);
 
-  const [project, pkg, bids, findings, latestApproval, latestReport] = await Promise.all([
+  const [project, pkg, bids, findings, latestApproval, latestReport, vendors, documents] = await Promise.all([
     db.collection<ProjectDoc>("projects").findOne({ _id: objective.projectId }),
     db.collection<ProcurementPackageDoc>("procurementPackages").findOne({ _id: objective.packageId }),
     db
@@ -138,6 +145,11 @@ export async function generateObjectiveReport(
       .sort({ version: -1 })
       .limit(1)
       .next(),
+    db.collection<VendorDoc>("vendors").find({ organizationId: principal.organizationId }).toArray(),
+    db
+      .collection<DocumentDoc>("documents")
+      .find({ organizationId: principal.organizationId, projectId: objective.projectId })
+      .toArray(),
   ]);
 
   const nextVersion = (latestReport?.version ?? 0) + 1;
@@ -150,6 +162,7 @@ export async function generateObjectiveReport(
     approvalStatus: latestApproval?.status ?? "NOT_REQUESTED",
     bids,
     findings,
+    names: new Map([...vendors, ...documents].map((x) => [x._id.toHexString(), x.name])),
   });
 
   const contentHash = createHash("sha256").update(pdfBuffer).digest("hex");

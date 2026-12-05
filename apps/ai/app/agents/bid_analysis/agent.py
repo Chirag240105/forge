@@ -143,10 +143,10 @@ class BidAnalysisAgent(SpecialistAgent):
                     EvidenceReference(
                         documentId=vendor_doc.documentId,
                         documentVersionId=vendor_doc.documentVersionId,
-                        page=1,
+                        page=None,
                         section="Commercial Summary",
                         excerpt=f"Bid {item['bidId']} total {item['currency']} {item['computedTotal']}; exclusions: {', '.join(item['exclusions']) or 'None'}",
-                        sourceType=EvidenceSourceType.DIRECT,
+                        sourceType=EvidenceSourceType.USER_PROVIDED,  # from the bid form
                     )
                 )
 

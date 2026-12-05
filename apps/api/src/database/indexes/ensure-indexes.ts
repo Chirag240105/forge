@@ -6,6 +6,11 @@ import type { Db } from "mongodb";
  * strict tenant isolation and efficient compound queries.
  */
 export async function ensureDatabaseIndexes(db: Db): Promise<void> {
+  // Drop the earlier sparse version first. This fails harmlessly when it is not there.
+  await db.collection("objectives").dropIndex("uniq_obj_org_idempotency").catch((error) => {
+    if (error?.codeName !== "IndexNotFound" && error?.codeName !== "NamespaceNotFound") throw error;
+  });
+
   await Promise.all([
     // 1. organizations
     db.collection("organizations").createIndexes([
@@ -77,8 +82,10 @@ export async function ensureDatabaseIndexes(db: Db): Promise<void> {
       {
         key: { organizationId: 1, idempotencyKey: 1 },
         unique: true,
-        sparse: true,
-        name: "uniq_obj_org_idempotency",
+        // Partial, not sparse: a sparse compound index still holds documents without a key, so
+        // the second objective in an organisation collided with the first.
+        partialFilterExpression: { idempotencyKey: { $exists: true } },
+        name: "uniq_obj_org_idempotency_key",
       },
     ]),
 

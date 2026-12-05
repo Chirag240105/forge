@@ -298,6 +298,18 @@ describe("Forge Full Vertical Slice & Tenant Isolation", () => {
       .post(`/v1/objectives/${objectiveId}/execute`)
       .set("Authorization", `Bearer ${tokenA}`);
     expect(execRes.status).toBe(200);
+
+    // What the run reported is still there on a later read, and stays inside the tenant.
+    const stored = await request(app)
+      .get(`/v1/objectives/${objectiveId}`)
+      .set("Authorization", `Bearer ${tokenA}`);
+    expect(stored.body.synthesis.executiveSummary).toBe("Vendor A is lowest compliant base bid.");
+    expect(stored.body.verificationSummary.verifiedCount).toBe(1);
+    expect(stored.body.totalUsage.inputTokens).toBe(100);
+    const foreign = await request(app)
+      .get(`/v1/objectives/${objectiveId}`)
+      .set("Authorization", `Bearer ${tokenB}`);
+    expect(foreign.status).toBe(404);
     expect(execRes.body.status).toBe("AWAITING_HUMAN_REVIEW");
     const approvalId = execRes.body.approvalId as string;
 

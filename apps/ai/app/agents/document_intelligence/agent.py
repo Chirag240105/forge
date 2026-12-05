@@ -123,8 +123,8 @@ class DocumentIntelligenceAgent(SpecialistAgent):
             unknowns=unknowns,
             requiresHumanReview=bool(warnings or unknowns),
             executionMetadata=ExecutionMetadata(
-                provider=ctx.llm.provider_name,
-                model=ctx.llm.model_name,
+                provider="deterministic",
+                model="regex-extractor-v1",
                 promptVersion=self.prompt_version,
                 durationMs=duration_ms,
                 inputTokens=0,

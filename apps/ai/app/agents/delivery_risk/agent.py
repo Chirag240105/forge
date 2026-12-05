@@ -52,10 +52,10 @@ class DeliveryRiskAgent(SpecialistAgent):
                     EvidenceReference(
                         documentId=vdoc.documentId,
                         documentVersionId=vdoc.documentVersionId,
-                        page=1,
+                        page=None,
                         section="Delivery Schedule",
                         excerpt=f"Stated lead time: {lead_weeks} weeks" if lead_weeks else "Lead time not stated in bid record.",
-                        sourceType=EvidenceSourceType.DIRECT,
+                        sourceType=EvidenceSourceType.USER_PROVIDED,  # from the bid form
                     )
                 ]
                 if vdoc

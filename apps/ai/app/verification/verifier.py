@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from app.domain.contracts import AgentResult, AuthorizedDocumentInput
-from app.domain.enums import AssessmentType
+from app.domain.enums import AssessmentType, EvidenceSourceType
+from app.verification.grounding import contains_quote
 
 
 @dataclass
@@ -19,14 +20,12 @@ def verify_agent_results(
     """
     Deterministic verification layer:
     1. Ensures every evidence reference points to an authorized documentId + documentVersionId.
-    2. Checks that quoted excerpts exist (substring or normalized match) in the extracted document text when available.
+    2. Checks that every DIRECT excerpt is in the cited document (ignoring case and spacing).
+       An excerpt that is not found is relabelled DERIVED and sent to a person.
     3. Flags findings without evidence or with invalid citations for human review.
     4. Detects conflicting compliance assessments for the same subject.
     """
-    auth_docs: dict[tuple[str, str], str] = {}
-    for doc in authorized_documents:
-        full_text = (doc.extractedText or "") + "\n" + "\n".join(str(p.get("text", "")) for p in doc.pages)
-        auth_docs[(doc.documentId, doc.documentVersionId)] = full_text.lower()
+    auth_docs = {(d.documentId, d.documentVersionId): d for d in authorized_documents}
 
     summary = VerificationSummary()
     assessments_by_subject: dict[str, set[str]] = {}
@@ -58,6 +57,22 @@ def verify_agent_results(
                     break
 
             if all_refs_valid:
+                quoted = [e for e in finding.evidence if e.sourceType == EvidenceSourceType.DIRECT]
+                missing = [
+                    e for e in quoted
+                    if not contains_quote(auth_docs[(e.documentId, e.documentVersionId)], e.excerpt)
+                ]
+                if missing:
+                    for ev in missing:
+                        ev.sourceType = EvidenceSourceType.DERIVED
+                    finding.requiresHumanReview = True
+                    finding.limitations.append("Quoted text was not found in the cited document.")
+                    summary.notes.append(f"Finding {finding.findingId} has a quote that is not in its document.")
+                    if len(missing) == len(quoted):
+                        finding.assessment = AssessmentType.UNKNOWN
+                        finding.confidence = min(finding.confidence, 0.3)
+                        summary.rejected_count += 1
+                        continue
                 summary.verified_count += 1
                 if finding.requiresHumanReview:
                     summary.needs_human_review_count += 1

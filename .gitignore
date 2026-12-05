@@ -5,3 +5,13 @@ __pycache__/
 *.egg-info/
 .env
 .DS_Store
+
+# local tooling and generated media
+.claude/settings.local.json
+.playwright-mcp/
+brag-output*/
+video/out/
+test-results/
+playwright-report/
+*.tsbuildinfo
+apps/*/.env

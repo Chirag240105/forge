@@ -215,6 +215,15 @@ export interface ObjectiveDoc {
   status: ObjectiveStatus;
   executionId: string;
   idempotencyKey?: string;
+  // What the run reported, kept so warnings and open questions survive a reload.
+  synthesis?: Record<string, unknown>;
+  verificationSummary?: {
+    verifiedCount: number;
+    rejectedCount: number;
+    needsHumanReviewCount: number;
+    conflicts: Array<Record<string, unknown>>;
+  };
+  totalUsage?: { inputTokens: number; outputTokens: number; estimatedCostUsd: number };
   version: number; // Optimistic concurrency
   schemaVersion: number;
   createdAt: Date;

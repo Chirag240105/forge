@@ -451,7 +451,8 @@ export async function executeObjectiveById(
           confidence: f.confidence,
           limitations: f.limitations ?? [],
           evidenceRefs,
-          verificationStatus: evidenceRefs.length > 0 ? "VERIFIED" : "NEEDS_HUMAN_REVIEW",
+          // Only a quote checked against the document counts as verified.
+          verificationStatus: evidenceRefs.some((e) => e.sourceType === "DIRECT") ? "VERIFIED" : "NEEDS_HUMAN_REVIEW",
           requiresHumanReview: f.requiresHumanReview,
           createdAt: now,
         };
@@ -470,7 +471,7 @@ export async function executeObjectiveById(
             section: er.section ?? null,
             excerpt: er.excerpt,
             sourceType: er.sourceType,
-            verified: true,
+            verified: er.sourceType === "DIRECT",
             createdAt: now,
           }));
           await db.collection<EvidenceReferenceDoc>("evidenceReferences").insertMany(evDocs);
@@ -484,6 +485,9 @@ export async function executeObjectiveById(
       {
         $set: {
           status: "AWAITING_HUMAN_REVIEW",
+          synthesis: aiResponse.synthesis,
+          verificationSummary: aiResponse.verificationSummary,
+          totalUsage: aiResponse.totalUsage,
           normalizedObjective: {
             goal: objective.rawRequest,
             constraints: Object.keys(objective.constraints),
