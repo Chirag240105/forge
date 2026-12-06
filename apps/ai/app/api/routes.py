@@ -77,6 +77,23 @@ async def execute_objective(req: ObjectiveExecutionRequest):
     }
 
 
+@router.post("/internal/v1/objective-executions/{execution_id}/resume", dependencies=[Depends(verify_internal_token)])
+async def resume_objective(execution_id: str, invalidated_task_keys: list[str] | None = None):
+    if invalidated_task_keys:
+        final_state = await resume_with_updated_inputs(execution_id, invalidated_task_keys=invalidated_task_keys)
+    else:
+        final_state = await resume_objective_workflow(execution_id)
+    return {
+        "executionId": execution_id,
+        "status": final_state.get("status", "AWAITING_HUMAN_REVIEW"),
+        "plan": final_state.get("plan"),
+        "agentResults": final_state.get("agent_results", []),
+        "synthesis": final_state.get("synthesis", {}),
+        "verificationSummary": final_state.get("verification_summary", {}),
+        "totalUsage": final_state.get("total_usage", {"inputTokens": 0, "outputTokens": 0, "estimatedCostUsd": 0.0}),
+    }
+
+
 @router.post("/internal/v1/executions/{execution_id}/resume", dependencies=[Depends(verify_internal_token)])
 async def resume_execution(execution_id: str, body: ResumeRequest):
     saved = get_checkpoint_store().load(execution_id)
@@ -89,6 +106,23 @@ async def resume_execution(execution_id: str, body: ResumeRequest):
     final_state = await resume_objective_workflow(execution_id)
     return {
         "objectiveId": saved_req.get("objectiveId"),
+        "executionId": execution_id,
+        "status": final_state.get("status", "AWAITING_HUMAN_REVIEW"),
+        "plan": final_state.get("plan"),
+        "agentResults": final_state.get("agent_results", []),
+        "synthesis": final_state.get("synthesis", {}),
+        "verificationSummary": final_state.get("verification_summary", {}),
+        "totalUsage": final_state.get("total_usage", {"inputTokens": 0, "outputTokens": 0, "estimatedCostUsd": 0.0}),
+    }
+
+
+@router.post("/internal/v1/objective-executions/{execution_id}/resume", dependencies=[Depends(verify_internal_token)])
+async def resume_objective(execution_id: str, invalidated_task_keys: list[str] | None = None):
+    if invalidated_task_keys:
+        final_state = await resume_with_updated_inputs(execution_id, invalidated_task_keys=invalidated_task_keys)
+    else:
+        final_state = await resume_objective_workflow(execution_id)
+    return {
         "executionId": execution_id,
         "status": final_state.get("status", "AWAITING_HUMAN_REVIEW"),
         "plan": final_state.get("plan"),
