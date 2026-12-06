@@ -8,7 +8,7 @@ from app.agents.document_intelligence.agent import (
 from app.domain.contracts import AuthorizedDocumentInput, PlannedTask
 from app.domain.enums import AgentType
 from app.llm.interfaces import TokenBudgetTracker
-from app.llm.mock_provider import MockLLMProvider
+from app.llm.factory import get_llm_provider
 
 
 @pytest.mark.asyncio
@@ -32,15 +32,15 @@ async def test_document_intelligence_extracts_bid_fields_with_page_refs_and_flag
         ],
     )
     ctx = AgentExecutionContext(
-        organizationId="org-1",
-        projectId="proj-1",
-        packageId="pkg-1",
-        objectiveId="obj-1",
-        executionId="exec-1",
-        correlationId="corr-1",
+        organization_id="org-1",
+        project_id="proj-1",
+        package_id="pkg-1",
+        objective_id="obj-1",
+        execution_id="exec-1",
+        correlation_id="corr-1",
         documents=[doc],
         bids=[],
-        llm=MockLLMProvider(),
+        llm=get_llm_provider(),
         budget=TokenBudgetTracker(max_tokens=10000, max_cost_usd=1.0),
     )
     task = PlannedTask(
@@ -74,15 +74,15 @@ async def test_incomplete_bid_stays_missing_and_unverified_quote_is_rejected():
         pages=[{"page": 1, "section": "Summary", "text": "480 V switchgear offer."}],
     )
     ctx = AgentExecutionContext(
-        organizationId="org-1",
-        projectId="proj-1",
-        packageId="pkg-1",
-        objectiveId="obj-1",
-        executionId="exec-1",
-        correlationId="corr-1",
+        organization_id="org-1",
+        project_id="proj-1",
+        package_id="pkg-1",
+        objective_id="obj-1",
+        execution_id="exec-1",
+        correlation_id="corr-1",
         documents=[doc],
         bids=[],
-        llm=MockLLMProvider(),
+        llm=get_llm_provider(),
         budget=TokenBudgetTracker(max_tokens=10000, max_cost_usd=1.0),
     )
     task = PlannedTask(
