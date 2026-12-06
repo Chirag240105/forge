@@ -1,6 +1,43 @@
+from decimal import Decimal
+from typing import Any
 from app.domain.contracts import AgentResult
 from app.domain.enums import AgentType, AssessmentType
 from app.verification.verifier import VerificationSummary
+
+
+def compute_weighted_bid_scores(
+    bids: list[dict[str, Any]],
+    evaluation_criteria: dict[str, Decimal | float | str],
+) -> list[dict[str, Any]]:
+    weights = {k: Decimal(str(v)) for k, v in evaluation_criteria.items()}
+    total_weight = sum(weights.values(), Decimal("0"))
+    if total_weight != Decimal("1"):
+        raise ValueError(f"Evaluation criteria weights must sum to 1.0, got {total_weight}")
+
+    scored: list[dict[str, Any]] = []
+    for bid in bids:
+        is_incomplete = bool(bid.get("isIncomplete", False))
+        has_critical_non_compliance = bool(bid.get("hasCriticalNonCompliance", False))
+        raw_total = Decimal("0")
+        for key, weight in weights.items():
+            val = Decimal(str(bid.get("scores", {}).get(key, 0)))
+            raw_total += val * weight
+
+        capped = is_incomplete or has_critical_non_compliance
+        final_score = min(raw_total, Decimal("49.99")) if capped else raw_total
+        scored.append(
+            {
+                "vendorId": bid.get("vendorId"),
+                "rawScore": str(raw_total.quantize(Decimal("0.01"))),
+                "finalScore": str(final_score.quantize(Decimal("0.01"))),
+                "capped": capped,
+                "capReason": (
+                    "Incomplete bid or critical non-compliance" if capped else None
+                ),
+            }
+        )
+    scored.sort(key=lambda x: Decimal(x["finalScore"]), reverse=True)
+    return scored
 
 
 def build_synthesis(
