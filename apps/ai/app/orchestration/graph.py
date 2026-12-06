@@ -261,3 +261,44 @@ async def resume_objective_workflow(execution_id: str) -> ForgeGraphState:
     if not saved:
         raise ValueError(f"No checkpoint found for executionId '{execution_id}'")
     return await _compiled_graph.ainvoke(saved)  # type: ignore[arg-type]
+
+
+async def resume_with_updated_inputs(
+    execution_id: str,
+    invalidated_task_keys: list[str] | None = None,
+    updated_request: ObjectiveExecutionRequest | None = None,
+) -> ForgeGraphState:
+    """
+    Selectively invalidate only the affected tasks (and their downstream DAG dependents)
+    when new data arrives (e.g., a revised vendor quote), then resume without re-running
+    unaffected completed tasks.
+    """
+    saved = get_checkpoint_store().load(execution_id)
+    if not saved:
+        raise ValueError(f"No checkpoint found for executionId '{execution_id}'")
+
+    if updated_request is not None:
+        saved["request"] = updated_request.model_dump()
+
+    to_invalidate = set(invalidated_task_keys or [])
+    plan_data = saved.get("plan") or {}
+    tasks = plan_data.get("tasks", [])
+    # Propagate invalidation to downstream dependents
+    changed = True
+    while changed:
+        changed = False
+        for t in tasks:
+            if t["taskKey"] not in to_invalidate and any(d in to_invalidate for d in t.get("dependsOn", [])):
+                to_invalidate.add(t["taskKey"])
+                changed = True
+
+    if to_invalidate:
+        saved["completed_task_keys"] = [
+            k for k in saved.get("completed_task_keys", []) if k not in to_invalidate
+        ]
+        saved["agent_results"] = [
+            r for r in saved.get("agent_results", []) if r.get("taskId") not in to_invalidate
+        ]
+        saved["replan_count"] = 0
+
+    return await _compiled_graph.ainvoke(saved)  # type: ignore[arg-type]
