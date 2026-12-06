@@ -58,7 +58,8 @@ def test_verifier_catches_fabricated_evidence_and_flags_rejection():
         unknowns=[],
         structuredData={},
         executionMetadata=ExecutionMetadata(
-            agentVersion="1.0.0",
+            provider="mock",
+            model="mock",
             promptVersion="v1",
             durationMs=10,
             inputTokens=0,
