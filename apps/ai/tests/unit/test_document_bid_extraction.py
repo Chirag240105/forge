@@ -51,7 +51,7 @@ async def test_document_intelligence_extracts_bid_fields_with_page_refs_and_flag
         dependsOn=[],
     )
     result = await DocumentIntelligenceAgent().execute(task, ctx)
-    extracted = result.structuredOutput["extractedDocuments"][0]["bidFields"]
+    extracted = result.structuredData["extractedDocuments"][0]["bidFields"]
 
     assert extracted["basePrice"]["normalizedValue"] == "4450000"
     assert extracted["basePrice"]["currency"] == "INR"
@@ -94,7 +94,7 @@ async def test_incomplete_bid_stays_missing_and_unverified_quote_is_rejected():
         dependsOn=[],
     )
     result = await DocumentIntelligenceAgent().execute(task, ctx)
-    extracted = result.structuredOutput["extractedDocuments"][0]["bidFields"]
+    extracted = result.structuredData["extractedDocuments"][0]["bidFields"]
 
     assert "basePrice" not in extracted
     assert extracted["isComplete"] is False
