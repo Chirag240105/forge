@@ -144,6 +144,7 @@ def test_parse_objective_details_extracts_budget_deadline_and_package():
 
     req = ObjectiveExecutionRequest(
         executionId="exec-parse-1",
+        correlationId="corr-test-1",
         organizationId="org-1",
         projectId="proj-1",
         packageId="pkg-1",
@@ -167,6 +168,7 @@ async def test_resume_with_updated_inputs_invalidates_only_affected_tasks():
 
     req = ObjectiveExecutionRequest(
         executionId="exec-selective-resume",
+        correlationId="corr-test-2",
         organizationId="org-1",
         projectId="proj-1",
         packageId="pkg-1",
