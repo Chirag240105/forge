@@ -87,6 +87,7 @@ class PlannedTask(BaseModel):
     acceptanceCriteria: list[str] = Field(default_factory=list)
     maxTokens: int = Field(default=8000, ge=500, le=100000)
     maxCostUsd: float = Field(default=0.25, ge=0.0, le=10.0)
+    maxAttempts: int = Field(default=2, ge=1, le=5)
 
 
 class ExecutionPlan(BaseModel):

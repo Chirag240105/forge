@@ -47,6 +47,16 @@ def _node_create_plan(state: ForgeGraphState) -> ForgeGraphState:
     if state.get("plan"):
         return {"status": "PLANNED"}
     req = ObjectiveExecutionRequest.model_validate(state["request"])
+    parsed = state.get("parsed_objective") or {}
+    avail = parsed.get("available_data") or {}
+    if avail.get("document_count", 0) == 0 and avail.get("bid_count", 0) == 0 and not req.authorizedDocuments and not req.bids:
+        return {
+            "status": "AWAITING_CLARIFICATION",
+            "synthesis": {
+                "recommendation": "Clarification required before execution.",
+                "openQuestions": parsed.get("missing_information", ["Please attach procurement documents or vendor bids."]),
+            },
+        }
     plan = build_execution_plan(req)
     next_state = {**state, "plan": plan.model_dump(), "status": "PLANNED"}
     get_checkpoint_store().save(req.executionId, dict(next_state))
@@ -225,6 +235,12 @@ def _node_synthesize(state: ForgeGraphState) -> ForgeGraphState:
     }
 
 
+def _route_after_plan(state: ForgeGraphState) -> str:
+    if state.get("status") == "AWAITING_CLARIFICATION":
+        return END
+    return "execute_agents"
+
+
 def build_forge_graph():
     graph = StateGraph(ForgeGraphState)
     graph.add_node("validate_request", _node_validate_request)
@@ -237,7 +253,11 @@ def build_forge_graph():
     graph.add_edge(START, "validate_request")
     graph.add_edge("validate_request", "interpret_objective")
     graph.add_edge("interpret_objective", "create_plan")
-    graph.add_edge("create_plan", "execute_agents")
+    graph.add_conditional_edges(
+        "create_plan",
+        _route_after_plan,
+        {"execute_agents": "execute_agents", END: END},
+    )
     graph.add_edge("execute_agents", "verify_evidence")
     graph.add_conditional_edges(
         "verify_evidence",
