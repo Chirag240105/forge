@@ -223,15 +223,16 @@ def _node_synthesize(state: ForgeGraphState) -> ForgeGraphState:
         notes=v_raw.get("notes", []),
     )
     synthesis = build_synthesis(req.rawRequest, results, v_sum)
+    final_status = "NEEDS_ATTENTION" if v_sum.rejected_count > 0 else "AWAITING_HUMAN_REVIEW"
     final_state = {
         **state,
         "synthesis": synthesis,
-        "status": "AWAITING_HUMAN_REVIEW",
+        "status": final_status,
     }
     get_checkpoint_store().save(req.executionId, dict(final_state))
     return {
         "synthesis": synthesis,
-        "status": "AWAITING_HUMAN_REVIEW",
+        "status": final_status,
     }
 
 
