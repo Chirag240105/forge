@@ -163,6 +163,7 @@ def test_parse_objective_details_extracts_budget_deadline_and_package():
 
 @pytest.mark.asyncio
 async def test_resume_with_updated_inputs_invalidates_only_affected_tasks():
+    from app.domain.contracts import AuthorizedDocumentInput
     from app.orchestration.graph import resume_with_updated_inputs, run_objective_workflow
     from app.persistence.checkpointing import get_checkpoint_store
 
@@ -174,7 +175,15 @@ async def test_resume_with_updated_inputs_invalidates_only_affected_tasks():
         packageId="pkg-1",
         objectiveId="obj-1",
         rawRequest="Compare bids and check delivery risk for 480V switchgear.",
-        authorizedDocuments=[],
+        authorizedDocuments=[
+            AuthorizedDocumentInput(
+                documentId="doc-sr-1",
+                documentVersionId="doc-sr-1-v1",
+                documentType="BID_SUBMISSION",
+                name="Bid.pdf",
+                pages=[{"page": 1, "text": "Base price: INR 100000. Lead time: 4 weeks."}],
+            )
+        ],
         bids=[],
     )
     initial_state = await run_objective_workflow(req)
