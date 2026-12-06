@@ -137,3 +137,52 @@ def test_internal_api_requires_service_token():
     )
     assert ok.status_code == 200
     assert ok.json()["status"] == "READY"
+
+
+def test_parse_objective_details_extracts_budget_deadline_and_package():
+    from app.orchestration.planner import parse_objective_details
+
+    req = ObjectiveExecutionRequest(
+        executionId="exec-parse-1",
+        organizationId="org-1",
+        projectId="proj-1",
+        packageId="pkg-1",
+        objectiveId="obj-1",
+        rawRequest="Get the 480V LV switchgear package for Project Orion ordered by March 15, 2027 within ₹50 lakh.",
+        authorizedDocuments=[],
+        bids=[],
+    )
+    parsed = parse_objective_details(req)
+    assert parsed["budget"] == "₹50 lakh"
+    assert parsed["deadline"] == "March 15, 2027"
+    assert "switchgear package" in (parsed["package"] or "").lower()
+    assert "480v" in parsed["constraints"]
+    assert len(parsed["missing_information"]) >= 2
+
+
+@pytest.mark.asyncio
+async def test_resume_with_updated_inputs_invalidates_only_affected_tasks():
+    from app.orchestration.graph import resume_with_updated_inputs, run_objective_workflow
+    from app.persistence.checkpointing import get_checkpoint_store
+
+    req = ObjectiveExecutionRequest(
+        executionId="exec-selective-resume",
+        organizationId="org-1",
+        projectId="proj-1",
+        packageId="pkg-1",
+        objectiveId="obj-1",
+        rawRequest="Compare bids and check delivery risk for 480V switchgear.",
+        authorizedDocuments=[],
+        bids=[],
+    )
+    initial_state = await run_objective_workflow(req)
+    assert "analyze-bids" in initial_state["completed_task_keys"]
+    assert "assess-delivery-risk" in initial_state["completed_task_keys"]
+
+    resumed_state = await resume_with_updated_inputs(
+        "exec-selective-resume",
+        invalidated_task_keys=["analyze-bids"],
+    )
+    assert "analyze-bids" in resumed_state["completed_task_keys"]
+    assert "assess-delivery-risk" in resumed_state["completed_task_keys"]
+    assert get_checkpoint_store().load("exec-selective-resume") is not None
