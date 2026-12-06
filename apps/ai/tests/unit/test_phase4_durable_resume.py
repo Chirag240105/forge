@@ -7,7 +7,7 @@ from app.main import app
 
 def test_resume_endpoint_requires_token_and_resumes_without_duplicating_findings():
     client = TestClient(app)
-    token = get_settings().INTERNAL_SERVICE_TOKEN
+    token = get_settings().INTERNAL_SERVICE_SECRET
 
     unauth = client.post("/internal/v1/objective-executions/exec-dur-1/resume")
     assert unauth.status_code == 401
