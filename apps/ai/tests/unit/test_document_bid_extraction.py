@@ -37,9 +37,12 @@ async def test_document_intelligence_extracts_bid_fields_with_page_refs_and_flag
         package_id="pkg-1",
         objective_id="obj-1",
         execution_id="exec-1",
+        raw_request="Extract bid fields",
+        package_context={},
         documents=[doc],
         bids=[],
         llm=get_llm_provider(),
+        budget_tracker=TokenBudgetTracker(max_tokens=10000, max_cost_usd=1.0),
     )
     task = PlannedTask(
         taskKey="extract-documents",
@@ -77,9 +80,12 @@ async def test_incomplete_bid_stays_missing_and_unverified_quote_is_rejected():
         package_id="pkg-1",
         objective_id="obj-1",
         execution_id="exec-1",
+        raw_request="Extract bid fields",
+        package_context={},
         documents=[doc],
         bids=[],
         llm=get_llm_provider(),
+        budget_tracker=TokenBudgetTracker(max_tokens=10000, max_cost_usd=1.0),
     )
     task = PlannedTask(
         taskKey="extract-documents",
