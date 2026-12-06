@@ -42,6 +42,7 @@ def test_verifier_catches_fabricated_evidence_and_flags_rejection():
                 assessment=AssessmentType.COMPLIANT,
                 severity=SeverityType.INFO,
                 confidence=0.95,
+                requiresHumanReview=False,
                 evidence=[
                     EvidenceReference(
                         documentId="doc-nonexistent",
