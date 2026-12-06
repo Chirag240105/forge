@@ -357,7 +357,16 @@ export async function deleteDocument(principal: AuthenticatedPrincipal, document
   const versions = await db.collection<DocumentVersionDoc>("documentVersions")
     .find({ documentId: docId, organizationId: principal.organizationId }).toArray();
   const storage = getStorageProvider();
-  for (const version of versions) await storage.deleteObject(version.s3.key);
+  for (const version of versions) {
+    // Skip S3 deletion if the upload never completed; ignore NoSuchKey if already absent.
+    if (version.processingStatus === "PENDING_UPLOAD") continue;
+    try {
+      await storage.deleteObject(version.s3.key);
+    } catch (err: unknown) {
+      const code = (err as { name?: string })?.name;
+      if (code !== "NoSuchKey") throw err;
+    }
+  }
 
   await db.collection("extractedArtifacts").deleteMany({ documentId: docId, organizationId: principal.organizationId });
   await db.collection("documentVersions").deleteMany({ documentId: docId, organizationId: principal.organizationId });

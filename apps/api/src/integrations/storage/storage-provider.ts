@@ -35,9 +35,27 @@ export class S3StorageProvider implements StorageProvider {
 
   constructor() {
     const env = getEnv();
-    this.bucket = env.AWS_S3_BUCKET;
+    this.bucket = env.AWS_S3_BUCKET ?? env.S3_BUCKET ?? env.S3_BUCKET_NAME ?? "forge-documents-hack";
+    const region = env.AWS_REGION ?? env.S3_REGION ?? "us-east-1";
+    const accessKeyId = env.S3_ACCESS_KEY_ID ?? env.AWS_ACCESS_KEY_ID;
+    const secretAccessKey = env.S3_SECRET_ACCESS_KEY ?? env.AWS_SECRET_ACCESS_KEY;
+    console.log("S3 CREDENTIALS:", {
+      bucket: this.bucket,
+      region,
+      keyPrefix: accessKeyId?.slice(0, 8) ?? "fallback-aws-profile",
+    });
     this.client = new S3Client({
-      region: env.AWS_REGION,
+      region,
+      // Disable automatic CRC32 checksums on presigned PUT URLs so browser uploads don't mismatch.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      ...(accessKeyId && secretAccessKey
+        ? {
+            credentials: {
+              accessKeyId,
+              secretAccessKey,
+            },
+          }
+        : {}),
     });
   }
 
@@ -113,7 +131,14 @@ export class S3StorageProvider implements StorageProvider {
   }
 
   async deleteObject(key: string): Promise<void> {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    try {
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+    } catch (error) {
+      const code = (error as { name?: string })?.name;
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      if (code === "NoSuchKey" || status === 404) return;
+      throw error;
+    }
   }
 }
 

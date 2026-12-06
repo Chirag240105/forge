@@ -1,5 +1,12 @@
-import "dotenv/config";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
 import { z } from "zod";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Load monorepo root .env first, then local apps/api/.env if present.
+dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
+dotenv.config();
 
 /**
  * Zod schema defining all environment variables required by the Business API.
@@ -28,8 +35,15 @@ const envSchema = z.object({
     .min(16)
     .default("dev-only-internal-service-secret-change-me"),
 
-  AWS_REGION: z.string().default("ap-south-1"),
-  AWS_S3_BUCKET: z.string().default("forge-documents"),
+  AWS_REGION: z.string().default(process.env.S3_REGION || "us-east-1"),
+  AWS_S3_BUCKET: z.string().default(process.env.S3_BUCKET || process.env.S3_BUCKET_NAME || "forge-documents-hack"),
+  S3_REGION: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_BUCKET_NAME: z.string().optional(),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
   AWS_S3_UPLOAD_URL_EXPIRY_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
   AWS_S3_DOWNLOAD_URL_EXPIRY_SECONDS: z.coerce.number().int().positive().max(3600).default(300),
   MAX_UPLOAD_SIZE_BYTES: z.coerce.number().int().positive().default(25 * 1024 * 1024),

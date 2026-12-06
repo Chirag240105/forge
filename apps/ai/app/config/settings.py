@@ -1,11 +1,18 @@
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 
 class Settings(BaseSettings):
     """Typed environment configuration for the Forge Python AI Service."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(str(_ROOT_ENV), ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     ENVIRONMENT: str = "development"
     AI_PORT: int = 8000

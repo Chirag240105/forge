@@ -14,6 +14,7 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { bidsRouter } from "./modules/bids/bids.routes.js";
 import { documentsRouter } from "./modules/documents/documents.routes.js";
 import { findingsRouter } from "./modules/findings/findings.routes.js";
+import { intakeRouter } from "./modules/intake/intake.routes.js";
 import { membershipsRouter } from "./modules/memberships/memberships.routes.js";
 import { objectivesRouter } from "./modules/objectives/objectives.routes.js";
 import { organizationsRouter } from "./modules/organizations/organizations.routes.js";
@@ -97,6 +98,7 @@ export function createApp() {
   app.use("/v1", documentsRouter);
   app.use("/v1", objectivesRouter);
   app.use("/v1", findingsRouter);
+  app.use("/v1/intake", intakeRouter);
   app.use("/v1/approvals", approvalsRouter);
   app.use("/v1", reportsRouter);
   app.use("/v1/audit-logs", auditRouter);

@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import { post, session } from "../api/client";
 import { Button, Card, ErrorNote, Field } from "../components/ui";
 
-export function Login() {
-  const [mode, setMode] = useState<"login" | "register">("login");
+export function Login({ initialMode = "login" }: { initialMode?: "login" | "register" }) {
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -18,7 +18,7 @@ export function Login() {
     onSuccess: ({ accessToken }) => {
       queryClient.clear();
       session.set(accessToken);
-      navigate("/projects");
+      navigate("/dashboard");
     },
   });
 
