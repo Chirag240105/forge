@@ -30,7 +30,7 @@ def test_verifier_catches_fabricated_evidence_and_flags_rejection():
         objectiveId="obj-1",
         projectId="proj-1",
         packageId="pkg-1",
-        agentType=AgentType.SPECIFICATION_COMPLIANCE,
+        agentId=AgentType.SPECIFICATION_COMPLIANCE,
         status=AgentStatus.SUCCEEDED,
         summary="Checked spec",
         findings=[
