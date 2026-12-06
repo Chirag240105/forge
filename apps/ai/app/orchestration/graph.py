@@ -12,7 +12,7 @@ from app.domain.contracts import (
 from app.domain.enums import AgentStatus
 from app.llm.factory import get_llm_provider
 from app.llm.interfaces import TokenBudgetTracker
-from app.orchestration.planner import build_execution_plan
+from app.orchestration.planner import build_execution_plan, parse_objective_details
 from app.orchestration.state import ForgeGraphState
 from app.persistence.checkpointing import get_checkpoint_store
 from app.synthesis.report_builder import build_synthesis
@@ -32,10 +32,12 @@ def _node_validate_request(state: ForgeGraphState) -> ForgeGraphState:
 
 
 def _node_interpret_objective(state: ForgeGraphState) -> ForgeGraphState:
-    """Normalizes the user's natural-language procurement objective before planning."""
+    """Normalizes the user's natural-language procurement objective and extracts structured constraints."""
     req = ObjectiveExecutionRequest.model_validate(state["request"])
+    parsed = parse_objective_details(req)
     return {
         "interpreted_intent": req.rawRequest.strip(),
+        "parsed_objective": parsed,
         "status": "INTERPRETED",
     }
 

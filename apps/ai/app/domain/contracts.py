@@ -81,6 +81,8 @@ class PlannedTask(BaseModel):
     taskKey: str = Field(min_length=1)
     agentType: AgentType
     description: str = Field(min_length=1)
+    rationale: str = ""
+    inputs: dict[str, Any] = Field(default_factory=dict)
     dependsOn: list[str] = Field(default_factory=list)
     acceptanceCriteria: list[str] = Field(default_factory=list)
     maxTokens: int = Field(default=8000, ge=500, le=100000)

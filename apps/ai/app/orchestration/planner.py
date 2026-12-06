@@ -1,7 +1,58 @@
+import re
+from typing import Any
 from app.config.settings import get_settings
 from app.core.exceptions import PlanValidationError
 from app.domain.contracts import ExecutionPlan, ObjectiveExecutionRequest, PlannedTask
 from app.domain.enums import AgentType
+
+
+def parse_objective_details(req: ObjectiveExecutionRequest) -> dict[str, Any]:
+    """Extract structured budget, deadline, package, constraints, and missing info from a free-text objective."""
+    raw = req.rawRequest.strip()
+    lower = raw.lower()
+
+    budget_match = re.search(
+        r"(?:₹|rs\.?|inr|\$|usd|eur|€)\s*[\d,]+(?:\.\d+)?(?:\s*(?:lakh|crore|million|k|m))?",
+        raw,
+        re.IGNORECASE,
+    )
+    deadline_match = re.search(
+        r"(?:by|before|within)\s+([A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d+\s+(?:weeks?|days?|months?))",
+        raw,
+        re.IGNORECASE,
+    )
+    package_match = re.search(
+        r"(?:the\s+)?([A-Za-z0-9\-\s]{3,40}?package)",
+        raw,
+        re.IGNORECASE,
+    )
+
+    constraints: list[str] = []
+    for kw in ("480v", "3200a", "65ka", "nema", "ip42", "iec 61439", "warranty", "compliance", "certif"):
+        if kw in lower:
+            constraints.append(kw)
+
+    missing_info: list[str] = []
+    if len(req.authorizedDocuments) == 0:
+        missing_info.append("No authorized procurement documents attached")
+    if len(req.bids) == 0:
+        missing_info.append("No vendor bid submissions attached")
+    if not deadline_match:
+        missing_info.append("No explicit delivery deadline or lead-time constraint stated")
+
+    return {
+        "raw_objective": raw,
+        "budget": budget_match.group(0).strip() if budget_match else None,
+        "deadline": deadline_match.group(1).strip() if deadline_match else None,
+        "package": package_match.group(1).strip() if package_match else None,
+        "constraints": constraints,
+        "available_data": {
+            "document_count": len(req.authorizedDocuments),
+            "bid_count": len(req.bids),
+            "document_types": sorted({d.documentType for d in req.authorizedDocuments}),
+        },
+        "missing_information": missing_info,
+    }
 
 
 def build_execution_plan(req: ObjectiveExecutionRequest) -> ExecutionPlan:
