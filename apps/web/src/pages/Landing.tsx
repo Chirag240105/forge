@@ -133,7 +133,7 @@ export function Landing() {
             </div>
 
             {/* Animated Conductor -> Specialist Agents Visual */}
-            <Card className="bg-ink text-white">
+            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-sm">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <span className="text-xs font-semibold uppercase tracking-wider text-amber">LangGraph Conductor</span>
                 <span className="rounded bg-white/10 px-2 py-0.5 text-xs text-white/80">480V Switchgear Package</span>
@@ -159,7 +159,7 @@ export function Landing() {
                 <span>Evidence Verifier → Human Approval Gate</span>
                 <span className="font-semibold text-amber">Awaiting Review</span>
               </div>
-            </Card>
+            </div>
           </div>
         </section>
 
