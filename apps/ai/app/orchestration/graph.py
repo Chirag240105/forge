@@ -170,6 +170,12 @@ def _node_verify_evidence(state: ForgeGraphState) -> ForgeGraphState:
     req = ObjectiveExecutionRequest.model_validate(state["request"])
     results = [AgentResult.model_validate(r) for r in state.get("agent_results", [])]
     summary = verify_agent_results(results, req.authorizedDocuments)
+    replan_count = int(state.get("replan_count", 0))
+    errors = list(state.get("errors", []))
+    if summary.rejected_count > 0 and replan_count < 2:
+        errors.append(
+            f"Verification rejected {summary.rejected_count} finding(s) on attempt {replan_count + 1}; retrying."
+        )
     return {
         "agent_results": [r.model_dump() for r in results],
         "verification_summary": {
@@ -179,8 +185,20 @@ def _node_verify_evidence(state: ForgeGraphState) -> ForgeGraphState:
             "conflicts": summary.conflicts,
             "notes": summary.notes,
         },
+        "replan_count": replan_count + (1 if summary.rejected_count > 0 and replan_count < 2 else 0),
+        "errors": errors,
         "status": "VERIFIED",
     }
+
+
+def _route_after_verify(state: ForgeGraphState) -> str:
+    v_sum = state.get("verification_summary", {})
+    replan_count = int(state.get("replan_count", 0))
+    if v_sum.get("rejectedCount", 0) > 0 and replan_count <= 2 and len(state.get("errors", [])) > 0:
+        # Only retry if we haven't exceeded max 2 retries
+        if replan_count < 2:
+            return "execute_agents"
+    return "synthesize"
 
 
 def _node_synthesize(state: ForgeGraphState) -> ForgeGraphState:
@@ -221,7 +239,11 @@ def build_forge_graph():
     graph.add_edge("interpret_objective", "create_plan")
     graph.add_edge("create_plan", "execute_agents")
     graph.add_edge("execute_agents", "verify_evidence")
-    graph.add_edge("verify_evidence", "synthesize")
+    graph.add_conditional_edges(
+        "verify_evidence",
+        _route_after_verify,
+        {"execute_agents": "execute_agents", "synthesize": "synthesize"},
+    )
     graph.add_edge("synthesize", END)
     return graph.compile()
 
